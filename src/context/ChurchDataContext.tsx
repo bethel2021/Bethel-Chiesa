@@ -119,6 +119,11 @@ export interface ChurchAdminActionsValue {
   syncModifiedContentToCloud: () => Promise<void>;
   publishPublicBundle: () => Promise<void>;
   refreshAdminData: () => Promise<void>;
+  checkRemotePullSupported: () => Promise<boolean>;
+  pullFromLiveSite: (sourceUrl: string) => Promise<{
+    pulledImages: number;
+    skippedImages: number;
+  }>;
   backupToFirestore: (onProgress?: (step: string) => void) => Promise<{
     backedUpImages: number;
     backedUpDocs: number;
@@ -830,6 +835,50 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
     syncLocalCacheFromServerBundle(res.bundle);
   }, [adminFetch, applyBundleToState, getBearerToken, syncLocalCacheFromServerBundle]);
 
+  const checkRemotePullSupported = useCallback(async (): Promise<boolean> => {
+    try {
+      const token = await getBearerToken();
+      if (!token) return false;
+      const res = await fetch('/api/admin/pull-from-site', {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        cache: 'no-store',
+      });
+      if (!res.ok) return false;
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) return false;
+      const data = (await res.json()) as { supported?: boolean };
+      return data?.supported === true;
+    } catch {
+      return false;
+    }
+  }, [getBearerToken]);
+
+  const pullFromLiveSite = useCallback(
+    async (sourceUrl: string) => {
+      const res = await adminFetch<{
+        bundle?: PublicBundleData | null;
+        pulledImages?: number;
+        skippedImages?: number;
+      }>('/api/admin/pull-from-site', {
+        method: 'POST',
+        body: JSON.stringify({ sourceUrl: sourceUrl.trim() }),
+      });
+      if (res.bundle) {
+        applyBundleToState(res.bundle);
+        syncLocalCacheFromServerBundle(res.bundle);
+        setDataSource('cloud-bundle');
+        setQuotaExceeded(false);
+      } else {
+        await loadSingleDocPublicBundle(true);
+      }
+      return {
+        pulledImages: Number(res.pulledImages ?? 0),
+        skippedImages: Number(res.skippedImages ?? 0),
+      };
+    },
+    [adminFetch, applyBundleToState, loadSingleDocPublicBundle, syncLocalCacheFromServerBundle]
+  );
+
   const backupToFirestore = useCallback(
     async (onProgress?: (step: string) => void) => {
       const { backupD1ToFirestore } = await import('../lib/firestoreBackup');
@@ -1348,6 +1397,8 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
       syncModifiedContentToCloud,
       publishPublicBundle,
       refreshAdminData,
+      checkRemotePullSupported,
+      pullFromLiveSite,
       backupToFirestore,
       saveSiteTheme,
       saveChurchInfo,
@@ -1373,6 +1424,8 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
       syncModifiedContentToCloud,
       publishPublicBundle,
       refreshAdminData,
+      checkRemotePullSupported,
+      pullFromLiveSite,
       backupToFirestore,
       saveSiteTheme,
       saveChurchInfo,

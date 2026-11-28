@@ -16,7 +16,7 @@ export function PastorsSection() {
             02. 牧养与事工团队
           </p>
           <h2 className="font-editorial text-3xl md:text-4xl font-semibold text-[var(--theme-ink)] tracking-tight">
-            教会服事同工团队
+            教会事工团队
           </h2>
         </div>
 

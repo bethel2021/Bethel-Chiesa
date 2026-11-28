@@ -1,11 +1,15 @@
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { requireAdminAccess, resolveAdminAccess } from './functions/api/_auth.ts';
 import {
+  detectValidImageMime,
+  extractD1MediaKey,
   handleCreateVisitorRequest,
   handleDeleteAdmin,
   handleDeleteCollectionItem,
@@ -26,6 +30,7 @@ import {
   rebuildPublicSnapshot,
 } from './functions/api/_core.ts';
 import {
+  createD1MediaStore,
   ensureSchema,
   type SqlDb,
   type SqlPreparedStatement,
@@ -63,6 +68,131 @@ const firebasePublicConfig = loadFirebasePublicConfig();
 
 function getFirebaseApiKey(): string {
   return process.env.VITE_FIREBASE_API_KEY || firebasePublicConfig.apiKey || '';
+}
+
+function isDisallowedIpAddress(ipRaw: string): boolean {
+  const cleaned = ipRaw.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (cleaned.startsWith('::ffff:')) {
+    return isDisallowedIpAddress(cleaned.slice(7));
+  }
+  const ipVer = net.isIP(cleaned);
+  if (ipVer === 4) {
+    const parts = cleaned.split('.').map((n) => Number(n));
+    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return true;
+    }
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    if (a >= 224) return true; // Multicast / reserved
+    return false;
+  }
+  if (ipVer === 6) {
+    if (cleaned === '::' || cleaned === '::1') return true;
+    if (cleaned.startsWith('fc') || cleaned.startsWith('fd')) return true; // ULA fc00::/7
+    if (
+      cleaned.startsWith('fe8') ||
+      cleaned.startsWith('fe9') ||
+      cleaned.startsWith('fea') ||
+      cleaned.startsWith('feb')
+    ) {
+      return true; // Link-local fe80::/10
+    }
+    if (cleaned.startsWith('ff')) return true; // Multicast
+    return false;
+  }
+  return true;
+}
+
+async function validateSafeRemoteSiteOrigin(rawUrl: string): Promise<string> {
+  const trimmed = String(rawUrl ?? '').trim();
+  if (!trimmed) {
+    throw new Error('请输入线上部署网站地址。');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('线上网站地址格式无效，请填写完整网址（例如 https://your-site.pages.dev）。');
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error('出于安全校验要求，线上地址必须使用 https:// 协议。');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('网址中不能包含认证凭据。');
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.arpa')
+  ) {
+    throw new Error('不允许访问本机或内网保留地址。');
+  }
+  if (net.isIP(host) && isDisallowedIpAddress(host)) {
+    throw new Error('不允许访问私有或保留 IP 地址。');
+  }
+  if (!net.isIP(host)) {
+    let records: Array<{ address: string }>;
+    try {
+      records = await dns.lookup(host, { all: true });
+    } catch {
+      throw new Error('无法解析该线上域名，请确认网址拼写正确。');
+    }
+    if (!records.length || records.some((r) => isDisallowedIpAddress(r.address))) {
+      throw new Error('该域名解析指向受限或内网地址，已拒绝连接。');
+    }
+  }
+  return parsed.origin;
+}
+
+function collectBundleMediaKeys(bundle: Record<string, unknown>): string[] {
+  const keys = new Set<string>();
+  const addRef = (val: unknown) => {
+    const key = extractD1MediaKey(val);
+    if (key) keys.add(key);
+  };
+
+  const info =
+    bundle.churchInfo && typeof bundle.churchInfo === 'object'
+      ? (bundle.churchInfo as Record<string, unknown>)
+      : null;
+  if (info) {
+    addRef(info.heroImage);
+    addRef(info.fellowshipImage);
+    addRef(info.churchTeamImage);
+  }
+
+  if (Array.isArray(bundle.coworkers)) {
+    for (const cw of bundle.coworkers) {
+      if (cw && typeof cw === 'object') addRef((cw as Record<string, unknown>).image);
+    }
+  }
+
+  if (Array.isArray(bundle.ministryRoster)) {
+    for (const mr of bundle.ministryRoster) {
+      if (!mr || typeof mr !== 'object') continue;
+      const obj = mr as Record<string, unknown>;
+      addRef(obj.image);
+      if (Array.isArray(obj.galleryImages)) {
+        for (const g of obj.galleryImages) addRef(g);
+      }
+    }
+  }
+
+  if (Array.isArray(bundle.announcements)) {
+    for (const ann of bundle.announcements) {
+      if (ann && typeof ann === 'object') addRef((ann as Record<string, unknown>).image);
+    }
+  }
+
+  return Array.from(keys).slice(0, 200);
 }
 
 function wrapNodeSqlite(sqliteDb: DatabaseSync): SqlDb {
@@ -358,6 +488,125 @@ async function startServer(): Promise<void> {
       return;
     }
     res.json({ ok: true, ...rebuilt });
+  });
+
+  app.get('/api/admin/pull-from-site', async (req: Request, res: Response) => {
+    const access = await authorizeExpressAdmin(req, res, { requireMainAdmin: true });
+    if (!access) return;
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.json({ ok: true, supported: true });
+  });
+
+  app.post('/api/admin/pull-from-site', smallJsonParser, async (req: Request, res: Response) => {
+    const access = await authorizeExpressAdmin(req, res, {
+      checkOrigin: true,
+      requireMainAdmin: true,
+    });
+    if (!access) return;
+    const body = req.body as Record<string, unknown> | undefined;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      res.status(400).json({ ok: false, error: '请求格式无效。' });
+      return;
+    }
+
+    let origin: string;
+    try {
+      origin = await validateSafeRemoteSiteOrigin(String(body.sourceUrl ?? ''));
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : '线上网址无效。',
+      });
+      return;
+    }
+
+    let remoteBundle: Record<string, unknown>;
+    try {
+      const bundleRes = await fetch(`${origin}/api/public-bundle`, {
+        headers: { Accept: 'application/json' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (bundleRes.status >= 300 && bundleRes.status < 400) {
+        const location = bundleRes.headers.get('location') || '';
+        res.status(400).json({
+          ok: false,
+          error: location
+            ? `线上地址发生跳转，请直接填写最终访问域名（${location}）。`
+            : '线上地址发生跳转，请填写最终规范域名后再试。',
+        });
+        return;
+      }
+      if (!bundleRes.ok) {
+        res.status(502).json({
+          ok: false,
+          error: `拉取线上接口失败（HTTP ${bundleRes.status}），请确认该域名已正常部署。`,
+        });
+        return;
+      }
+      const payload = (await bundleRes.json()) as {
+        exists?: boolean;
+        bundle?: Record<string, unknown> | null;
+      };
+      if (!payload?.exists || !payload.bundle || typeof payload.bundle !== 'object') {
+        res.status(404).json({
+          ok: false,
+          error: '线上地址暂未返回公开快照数据，请确认该站点已完成内容同步。',
+        });
+        return;
+      }
+      remoteBundle = payload.bundle;
+    } catch {
+      res.status(502).json({
+        ok: false,
+        error: '连接线上地址超时或网络失败，请检查域名是否可公开访问。',
+      });
+      return;
+    }
+
+    const mediaStore = createD1MediaStore(db);
+    const mediaKeys = collectBundleMediaKeys(remoteBundle);
+    let pulledImages = 0;
+    let skippedImages = 0;
+
+    for (const key of mediaKeys) {
+      try {
+        const mediaRes = await fetch(`${origin}/api/media/${encodeURIComponent(key)}`, {
+          redirect: 'manual',
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!mediaRes.ok) {
+          skippedImages += 1;
+          continue;
+        }
+        const buf = new Uint8Array(await mediaRes.arrayBuffer());
+        if (buf.byteLength === 0 || buf.byteLength > 10 * 1024 * 1024) {
+          skippedImages += 1;
+          continue;
+        }
+        const detected = detectValidImageMime(buf, mediaRes.headers.get('content-type') || '');
+        if (!detected) {
+          skippedImages += 1;
+          continue;
+        }
+        await mediaStore.put(key, buf, detected.mime);
+        pulledImages += 1;
+      } catch {
+        skippedImages += 1;
+      }
+    }
+
+    const syncRes = await handleSyncAll(db, remoteBundle);
+    if (!syncRes.ok) {
+      await sendWebResponse(res, syncRes);
+      return;
+    }
+    const syncPayload = (await syncRes.json()) as Record<string, unknown>;
+    res.json({
+      ...syncPayload,
+      pulledImages,
+      skippedImages,
+    });
   });
 
   app.put('/api/admin/church-info', jsonBodyParser, async (req: Request, res: Response) => {

@@ -7,6 +7,7 @@ import {
   BookOpen,
   CalendarDays,
   Database,
+  Download,
   FileText,
   Image,
   LogOut,
@@ -100,6 +101,8 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
     syncModifiedContentToCloud,
     publishPublicBundle,
     refreshAdminData,
+    checkRemotePullSupported,
+    pullFromLiveSite,
     backupToFirestore,
   } = useChurchAdminActions();
 
@@ -119,6 +122,15 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
   const [syncing, setSyncing] = useState(false);
   const [backingUpFirestore, setBackingUpFirestore] = useState(false);
   const [backupProgress, setBackupProgress] = useState('');
+  const [supportsRemotePull, setSupportsRemotePull] = useState(false);
+  const [remoteSiteUrl, setRemoteSiteUrl] = useState(() => {
+    try {
+      return window.localStorage.getItem('bethel_preview_source_url') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [pullingRemote, setPullingRemote] = useState(false);
   const [refreshingAdmin, setRefreshingAdmin] = useState(false);
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
@@ -127,6 +139,20 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
     message: string;
   } | null>(null);
   const autoPublishedRef = useRef(false);
+
+  useEffect(() => {
+    if (!authReady || !isMainAdmin) {
+      setSupportsRemotePull(false);
+      return;
+    }
+    let active = true;
+    void checkRemotePullSupported().then((supported) => {
+      if (active) setSupportsRemotePull(supported);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authReady, isMainAdmin, checkRemotePullSupported]);
 
   useEffect(() => {
     if (
@@ -206,6 +232,41 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
     }
   };
 
+  const handlePullFromRemoteSite = async () => {
+    if (!isMainAdmin || pullingRemote) return;
+    const trimmed = remoteSiteUrl.trim();
+    if (!trimmed) {
+      setSyncStatus({
+        type: 'error',
+        message: '请先填写您已部署的线上网站地址（例如 https://your-site.pages.dev）。',
+      });
+      return;
+    }
+    setPullingRemote(true);
+    setSyncStatus(null);
+    try {
+      try {
+        window.localStorage.setItem('bethel_preview_source_url', trimmed);
+      } catch {
+        // Ignore storage errors
+      }
+      const res = await pullFromLiveSite(trimmed);
+      const skipNote =
+        res.skippedImages > 0 ? `（其中 ${res.skippedImages} 张图片未成功下载，已保留原链接）` : '';
+      setSyncStatus({
+        type: 'success',
+        message: `已成功从线上地址拉取全部教会图文内容与 ${res.pulledImages} 张媒体图片到本地预览库。${skipNote}`,
+      });
+    } catch (err) {
+      setSyncStatus({
+        type: 'error',
+        message: getFriendlyAdminError(err, '从线上地址拉取数据失败，请核对网址后重试。'),
+      });
+    } finally {
+      setPullingRemote(false);
+    }
+  };
+
   const formattedSyncTime = lastSyncedAt
     ? new Date(lastSyncedAt).toLocaleString('zh-CN', {
         month: '2-digit',
@@ -246,7 +307,7 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
           </div>
 
           <p className="text-sm text-[#57534E] leading-relaxed">
-            请使用已授权的教会管理员 Google 账号登录，即可实时编辑教会简介、服事同工、主日时间与流程、事工轮值表及最新公告。
+            请使用已授权的教会管理员 Google 账号登录，即可实时编辑教会简介、事工团队、主日时间与流程、周间事工及精彩瞬间相册。
           </p>
 
           {authError && (
@@ -629,6 +690,37 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
                 </div>
               </div>
 
+              {supportsRemotePull && isMainAdmin && (
+                <div className="bg-[#FAF8F4] border border-[#D6CFC2] rounded-lg p-5 space-y-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#1C1917]">
+                      从线上地址拉取数据到本地预览
+                    </h3>
+                    <p className="text-xs text-[#57534E] mt-1 leading-relaxed">
+                      仅用于当前预览容器：输入您已部署的 Cloudflare Pages 线上网址（须为 https://），即可将线上的公开内容与 D1 图片同步拉取到本地预览库，不会修改线上生产数据。
+                    </p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      type="url"
+                      value={remoteSiteUrl}
+                      onChange={(e) => setRemoteSiteUrl(e.target.value)}
+                      placeholder="https://your-site.pages.dev 或您的线上自定义域名"
+                      className="flex-1 min-w-0 px-3 py-2 text-xs bg-white border border-[#D6CFC2] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1E3A5F]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handlePullFromRemoteSite}
+                      disabled={pullingRemote || syncing || backingUpFirestore}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] disabled:opacity-60 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Download className={`w-3.5 h-3.5 ${pullingRemote ? 'animate-bounce' : ''}`} />
+                      {pullingRemote ? '正在拉取图文与图片…' : '拉取线上数据到本地预览'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {[
                   {
@@ -658,7 +750,7 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
                   {
                     tab: 'roster' as AdminTab,
                     label: '精彩瞬间展示',
-                    count: `${ministryRoster.length} 张活动照片`,
+                    count: `${ministryRoster.length} 个专题相册`,
                     sub: '诗班 · 幸福小组 · 青年团契 · 主日学',
                   },
                   {
