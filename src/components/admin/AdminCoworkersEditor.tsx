@@ -72,7 +72,7 @@ export function AdminCoworkersEditor() {
     <div className="space-y-10">
       <AdminPanelHeader
         title="讲台同工管理"
-        description="统一管理所有讲台同工名录（包含牧师、长老、传道及事工同工）。"
+        description="统一管理牧师及讲台同工名录。"
         action={
           <button
             type="button"
@@ -117,7 +117,7 @@ export function AdminCoworkersEditor() {
                     aria-hidden="true"
                     className="w-12 h-12 rounded-full border border-[#D1C7B7] bg-[#F3F0EA] flex items-center justify-center font-editorial text-sm font-semibold text-[#1E3A5F] shrink-0"
                   >
-                    {worker.name.slice(0, 1)}
+                    {worker.name.trim().slice(0, 1)}
                   </div>
                 )}
                 <div className="min-w-0 space-y-0.5">
@@ -214,9 +214,10 @@ export function AdminCoworkersEditor() {
                 onChange={(nextUrl) =>
                   setEditingCoworker({ ...editingCoworker, image: nextUrl })
                 }
+                allowClear
                 previewAspect="square"
                 preset="avatar"
-                hint="自动缩放到头像尺寸并压缩为轻量 WebP，或留空使用首字母默认头像"
+                hint="默认留空显示姓氏头像，如需展示照片可上传或填写网址"
               />
 
               <FieldLabel label="排序号（数字越小越靠前）">

@@ -53,7 +53,7 @@ export function PastorsSection() {
                   讲台同工
                 </h3>
                 <p className="text-xs text-[var(--theme-ink-subtle)] mt-1">
-                  牧师、长老、传道及讲台同工名录
+                  牧师及讲台同工名录
                 </p>
               </div>
 
@@ -69,7 +69,7 @@ export function PastorsSection() {
                         <SafeImage
                           src={worker.image}
                           alt={`${worker.name}头像`}
-                          fallbackLabel={worker.name.slice(0, 1)}
+                          fallbackLabel={worker.name.trim().slice(0, 1)}
                           defer={cloudLoading}
                           className="w-full h-full object-cover object-top"
                         />
@@ -79,7 +79,7 @@ export function PastorsSection() {
                         aria-hidden="true"
                         className="w-9 h-9 rounded-full border border-[var(--theme-border-strong)] bg-[var(--theme-bg)] flex items-center justify-center font-editorial text-xs font-semibold text-[var(--theme-accent)] shrink-0"
                       >
-                        {worker.name.slice(0, 1)}
+                        {worker.name.trim().slice(0, 1)}
                       </div>
                     )}
                     <div className="min-w-0 flex-1 space-y-0.5">

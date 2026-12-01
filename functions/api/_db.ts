@@ -210,6 +210,7 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS site_stats (id TEXT PRIMARY KEY, total_visitors INTEGER NOT NULL DEFAULT 0, last_visitor_id TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS media_files (key TEXT PRIMARY KEY, content_type TEXT NOT NULL, byte_size INTEGER NOT NULL, chunk_count INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS media_chunks (media_key TEXT NOT NULL, chunk_index INTEGER NOT NULL, data_b64 TEXT NOT NULL, PRIMARY KEY (media_key, chunk_index))`,
+  `CREATE TABLE IF NOT EXISTS app_migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`,
 ];
 
 const initializedDbs = new WeakSet<object>();
@@ -231,6 +232,59 @@ export async function ensureSchema(db: SqlDb, cacheKey?: object): Promise<void> 
           .prepare("ALTER TABLE ministry_roster ADD COLUMN gallery_json TEXT NOT NULL DEFAULT '[]'")
           .run();
       }
+
+      const migrationId = 'clear_pastor_chen_haiwei_avatar_v1';
+      const applied = await db
+        .prepare('SELECT id FROM app_migrations WHERE id = ? LIMIT 1')
+        .bind(migrationId)
+        .first<{ id: string }>();
+      if (!applied) {
+        const nowIso = new Date().toISOString();
+        await db
+          .prepare("UPDATE coworkers SET image = '', updated_at = ? WHERE name LIKE '%陈海伟%' AND image != ''")
+          .bind(nowIso)
+          .run();
+
+        const snap = await db
+          .prepare('SELECT bundle_json FROM public_snapshot WHERE id = ? LIMIT 1')
+          .bind('public_bundle')
+          .first<{ bundle_json: string }>();
+        if (snap?.bundle_json) {
+          try {
+            const parsed = JSON.parse(snap.bundle_json) as Record<string, unknown>;
+            if (Array.isArray(parsed.coworkers)) {
+              let changed = false;
+              const nextCoworkers = parsed.coworkers.map((cw) => {
+                if (!cw || typeof cw !== 'object') return cw;
+                const obj = cw as Record<string, unknown>;
+                if (typeof obj.name === 'string' && obj.name.includes('陈海伟') && obj.image) {
+                  changed = true;
+                  const copy = { ...obj };
+                  delete copy.image;
+                  return copy;
+                }
+                return obj;
+              });
+              if (changed) {
+                parsed.coworkers = nextCoworkers;
+                parsed.version = Date.now();
+                await db
+                  .prepare('UPDATE public_snapshot SET bundle_json = ?, version = ?, updated_at = ? WHERE id = ?')
+                  .bind(JSON.stringify(parsed), Number(parsed.version), nowIso, 'public_bundle')
+                  .run();
+              }
+            }
+          } catch {
+            // Ignore malformed legacy snapshot
+          }
+        }
+
+        await db
+          .prepare('INSERT OR IGNORE INTO app_migrations (id, applied_at) VALUES (?, ?)')
+          .bind(migrationId, nowIso)
+          .run();
+      }
+
       if (cacheKey) {
         initializedDbs.add(cacheKey);
       }
