@@ -125,9 +125,9 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
   const [supportsRemotePull, setSupportsRemotePull] = useState(false);
   const [remoteSiteUrl, setRemoteSiteUrl] = useState(() => {
     try {
-      return window.localStorage.getItem('bethel_preview_source_url') || '';
+      return window.localStorage.getItem('bethel_preview_source_url') || 'https://bethel-chiesa.pages.dev';
     } catch {
-      return '';
+      return 'https://bethel-chiesa.pages.dev';
     }
   });
   const [pullingRemote, setPullingRemote] = useState(false);

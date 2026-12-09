@@ -195,6 +195,57 @@ function collectBundleMediaKeys(bundle: Record<string, unknown>): string[] {
   return Array.from(keys).slice(0, 200);
 }
 
+async function autoPullFromLiveSiteIfNeeded(db: SqlDb): Promise<void> {
+  try {
+    const existing = await db
+      .prepare('SELECT id FROM public_snapshot WHERE id = ? LIMIT 1')
+      .bind('public_bundle')
+      .first<{ id: string }>();
+    if (existing) {
+      return;
+    }
+
+    const sourceUrl = 'https://bethel-chiesa.pages.dev';
+    const origin = await validateSafeRemoteSiteOrigin(sourceUrl);
+    const bundleRes = await fetch(`${origin}/api/public-bundle`, {
+      headers: { Accept: 'application/json' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!bundleRes.ok) return;
+    const payload = (await bundleRes.json()) as {
+      exists?: boolean;
+      bundle?: Record<string, unknown> | null;
+    };
+    if (!payload?.exists || !payload.bundle || typeof payload.bundle !== 'object') {
+      return;
+    }
+    const remoteBundle = payload.bundle;
+    const mediaStore = createD1MediaStore(db);
+    const mediaKeys = collectBundleMediaKeys(remoteBundle);
+    for (const key of mediaKeys) {
+      try {
+        const mediaRes = await fetch(`${origin}/api/media/${encodeURIComponent(key)}`, {
+          redirect: 'manual',
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!mediaRes.ok) continue;
+        const buf = new Uint8Array(await mediaRes.arrayBuffer());
+        if (buf.byteLength === 0 || buf.byteLength > 10 * 1024 * 1024) continue;
+        const detected = detectValidImageMime(buf, mediaRes.headers.get('content-type') || '');
+        if (!detected) continue;
+        await mediaStore.put(key, buf, detected.mime);
+      } catch {
+        // ignore image error
+      }
+    }
+    await handleSyncAll(db, remoteBundle);
+    console.log('[AutoPull] Successfully pulled latest data from https://bethel-chiesa.pages.dev on startup.');
+  } catch (err) {
+    console.log('[AutoPull] Skipped or failed auto-pull on startup:', err instanceof Error ? err.message : err);
+  }
+}
+
 function wrapNodeSqlite(sqliteDb: DatabaseSync): SqlDb {
   return {
     prepare(query: string): SqlPreparedStatement {
@@ -282,6 +333,9 @@ async function startServer(): Promise<void> {
   sqliteRaw.exec('PRAGMA journal_mode = WAL;');
   const db = wrapNodeSqlite(sqliteRaw);
   await ensureSchema(db, sqliteRaw);
+
+  // Automatically pull live data from https://bethel-chiesa.pages.dev on startup if local DB is empty
+  await autoPullFromLiveSiteIfNeeded(db);
 
   const app = express();
   app.set('trust proxy', true);
