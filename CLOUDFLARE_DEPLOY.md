@@ -84,3 +84,28 @@ npx wrangler d1 migrations apply bethel-church-db --remote
 1. 使用主管理员账号（`chinarenzhian@gmail.com`）打开 `https://你的域名/admin` 并完成 Google 登录。
 2. 在「后台总览与同步」模块点击 **「备份数据到 Firestore」**。
 3. 系统会将当前 D1 中的全部教会图文内容、图片分片、管理员名录及来访留言同步备份一份至 Firestore。
+
+---
+
+## 六、启用 Cloudflare 边缘防爬虫与 WAF 安全策略（推荐）
+
+代码层面已默认开启接口 User-Agent 异常客户端拦截、`/api/public-bundle` 与 `/api/media/*` 边缘强缓存（减少爬虫穿透至 D1 消耗读写配额）、来访留言「蜜罐字段 + 填写耗时校验 + IP 限流」以及 `robots.txt` / `X-Robots-Tag` 禁止收录 `/admin` 与 `/api/`。
+
+如需进一步在 Cloudflare **网络边缘层**直接阻断大规模恶意扫描或 DDoS 攻击，建议在绑定了自定义域名的 Cloudflare Dashboard 中开启以下免费策略：
+
+1. **开启 Bot Fight Mode（防恶意机器人模式）**
+   - 登录 [Cloudflare Dashboard](https://dash.cloudflare.com/) → 选择你的域名 → **Security（安全性）** → **Bots（机器人）**。
+   - 打开 **Bot Fight Mode** 开关（免费版可用，自动识别并质询/拦截已知自动化攻击工具与恶意爬虫）。
+
+2. **配置 WAF 速率限制规则（Rate Limiting Rules，保护留言表单与图片读取）**
+   - 进入 **Security** → **WAF** → **Rate limiting rules** → 点击 **Create rule**，添加以下两条规则（Cloudflare 免费版支持配置基础速率限制）：
+     - **规则 1（保护访客登记表单防垃圾刷单）**：
+       - 匹配条件：`URI Path` equals `/api/visitor-requests` **AND** `Request Method` equals `POST`
+       - 阈值与动作：同一 IP 在 **1 分钟内超过 5 次请求** → **Block（拦截）** 10 分钟。
+     - **规则 2（防止高频抓图耗尽配额）**：
+       - 匹配条件：`URI Path` starts with `/api/`
+       - 阈值与动作：同一 IP 在 **10 秒内超过 80 次请求** → **Block（拦截）** 1 分钟。
+
+3. **保护后台入口安全（可选 Zero Trust / Access）**
+   - 后台已内置 Firebase Google 登录 + 主管理员白名单 + 同源来源校验；如需额外在访问 `/admin` 页面前加一道身份验证墙，可在 **Zero Trust → Access → Applications** 中为 `https://你的域名/admin*` 添加邮箱白名单策略。
+

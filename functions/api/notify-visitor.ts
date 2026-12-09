@@ -1,6 +1,12 @@
 import {
+  extractClientIp,
+  isBotFormSubmission,
+  rateLimitExceededResponse,
+  SlidingWindowLimiter,
+  verifyBrowserSameOriginAction,
+} from './_botGuard';
+import {
   buildVisitorNotificationEmail,
-  isSameOriginRequest,
   parseRecipients,
   resolveAdminPortalUrl,
   resolveSenderAddress,
@@ -16,25 +22,10 @@ interface NotifyEnv {
   APP_URL?: string;
 }
 
-const ipWindowMap = new Map<string, number[]>();
-const RATE_WINDOW_MS = 10 * 60 * 1000;
-const MAX_PER_IP = 2;
-
-function isRateLimited(ipKey: string): boolean {
-  const now = Date.now();
-  const prev = (ipWindowMap.get(ipKey) ?? []).filter((ts) => now - ts < RATE_WINDOW_MS);
-  if (prev.length >= MAX_PER_IP) {
-    ipWindowMap.set(ipKey, prev);
-    return true;
-  }
-  prev.push(now);
-  if (ipWindowMap.size > 1000) {
-    const first = ipWindowMap.keys().next().value;
-    if (first) ipWindowMap.delete(first);
-  }
-  ipWindowMap.set(ipKey, prev);
-  return false;
-}
+const notifyLimiter = new SlidingWindowLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 2,
+});
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -42,6 +33,7 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store, max-age=0',
+      'x-robots-tag': 'noindex, nofollow',
     },
   });
 }
@@ -53,7 +45,13 @@ export async function onRequestPost(context: {
   const { request, env } = context;
 
   const host = request.headers.get('x-forwarded-host') || request.headers.get('host');
-  if (!isSameOriginRequest(request.headers.get('origin'), host)) {
+  const originAllowed = verifyBrowserSameOriginAction({
+    originHeader: request.headers.get('origin'),
+    refererHeader: request.headers.get('referer'),
+    hostHeader: host,
+    secFetchSite: request.headers.get('sec-fetch-site'),
+  });
+  if (!originAllowed) {
     return jsonResponse({ ok: false, error: 'Forbidden origin' }, 403);
   }
 
@@ -68,9 +66,12 @@ export async function onRequestPost(context: {
     return jsonResponse({ ok: false, error: 'Invalid JSON body' }, 400);
   }
 
-  // Silent bot honeypot
-  if (typeof rawBody.honeypot === 'string' && rawBody.honeypot.trim().length > 0) {
+  const botCheck = isBotFormSubmission(rawBody);
+  if (botCheck.isHoneypot) {
     return jsonResponse({ ok: true, skipped: true });
+  }
+  if (botCheck.tooFast) {
+    return jsonResponse({ ok: false, error: '提交速度过快，请确认信息后再提交。' }, 400);
   }
 
   const name = sanitizeSingleLine(rawBody.name, 80);
@@ -82,12 +83,10 @@ export async function onRequestPost(context: {
     return jsonResponse({ ok: false, error: 'Missing required fields' }, 400);
   }
 
-  const ipKey =
-    request.headers.get('cf-connecting-ip') ||
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown';
-  if (isRateLimited(ipKey)) {
-    return jsonResponse({ ok: false, skipped: true, reason: 'rate_limited' }, 429);
+  const ipKey = extractClientIp(request.headers);
+  const limit = notifyLimiter.check(ipKey);
+  if (!limit.allowed) {
+    return rateLimitExceededResponse(limit.retryAfterSeconds, '提交过于频繁，请稍后再试。');
   }
 
   const apiKey = typeof env?.RESEND_API_KEY === 'string' ? env.RESEND_API_KEY.trim() : '';

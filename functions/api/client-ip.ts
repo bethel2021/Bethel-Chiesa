@@ -1,8 +1,26 @@
 import { jsonResponse } from './_auth';
-import type { PagesContext } from './_cfContext';
+import {
+  clientIpLimiter,
+  extractClientIp,
+  isAnyCrawlerUserAgent,
+  rateLimitExceededResponse,
+} from './_botGuard';
+import { requireSameOrigin, type PagesContext } from './_cfContext';
 import { resolveVisitorIdentityFromHeaders } from './_geo';
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
+  if (isAnyCrawlerUserAgent(context.request.headers.get('user-agent'))) {
+    return jsonResponse({ ok: false, error: 'Forbidden' }, 403);
+  }
+  const originErr = requireSameOrigin(context.request);
+  if (originErr) return originErr;
+
+  const ip = extractClientIp(context.request.headers);
+  const limit = clientIpLimiter.check(ip);
+  if (!limit.allowed) {
+    return rateLimitExceededResponse(limit.retryAfterSeconds);
+  }
+
   const { request, env } = context;
   const identity = await resolveVisitorIdentityFromHeaders({
     cfConnectingIp: request.headers.get('cf-connecting-ip'),

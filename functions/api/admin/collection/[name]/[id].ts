@@ -1,4 +1,8 @@
-import { authorizeCloudflareAdmin, type PagesContext } from '../../../_cfContext';
+import {
+  authorizeCloudflareAdmin,
+  purgePublicBundleEdgeCache,
+  type PagesContext,
+} from '../../../_cfContext';
 import { handleDeleteCollectionItem } from '../../../_core';
 
 export async function onRequestDelete(
@@ -9,5 +13,9 @@ export async function onRequestDelete(
 
   const name = typeof context.params?.name === 'string' ? context.params.name : '';
   const id = typeof context.params?.id === 'string' ? context.params.id : '';
-  return handleDeleteCollectionItem(auth.db, name, id);
+  const res = await handleDeleteCollectionItem(auth.db, name, id);
+  if (res.ok) {
+    purgePublicBundleEdgeCache(context.request, context.waitUntil);
+  }
+  return res;
 }

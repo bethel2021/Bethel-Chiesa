@@ -1,31 +1,17 @@
 import { jsonResponse } from './_auth';
 import {
+  extractClientIp,
+  isBotFormSubmission,
+  rateLimitExceededResponse,
+  visitorRequestsLimiter,
+} from './_botGuard';
+import {
   getCloudflareDb,
   parseJsonObjectBody,
   requireSameOrigin,
   type PagesContext,
 } from './_cfContext';
 import { handleCreateVisitorRequest } from './_core';
-
-const ipWindowMap = new Map<string, number[]>();
-const RATE_WINDOW_MS = 10 * 60 * 1000;
-const MAX_PER_IP = 5;
-
-function isRateLimited(ipKey: string): boolean {
-  const now = Date.now();
-  const prev = (ipWindowMap.get(ipKey) ?? []).filter((ts) => now - ts < RATE_WINDOW_MS);
-  if (prev.length >= MAX_PER_IP) {
-    ipWindowMap.set(ipKey, prev);
-    return true;
-  }
-  prev.push(now);
-  if (ipWindowMap.size > 1000) {
-    const first = ipWindowMap.keys().next().value;
-    if (first) ipWindowMap.delete(first);
-  }
-  ipWindowMap.set(ipKey, prev);
-  return false;
-}
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   const originErr = requireSameOrigin(context.request);
@@ -34,14 +20,23 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const bodyRes = await parseJsonObjectBody(context.request);
   if (bodyRes.ok === false) return bodyRes.response;
 
-  const ipKey =
-    context.request.headers.get('cf-connecting-ip') ||
-    context.request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown';
-  if (isRateLimited(ipKey)) {
+  const botCheck = isBotFormSubmission(bodyRes.body);
+  if (botCheck.isHoneypot) {
+    return jsonResponse({ ok: true, skipped: true });
+  }
+  if (botCheck.tooFast) {
     return jsonResponse(
-      { ok: false, error: '提交过于频繁，请稍后再试。' },
-      429
+      { ok: false, error: '提交速度过快，请核对填写内容后再提交。' },
+      400
+    );
+  }
+
+  const ipKey = extractClientIp(context.request.headers);
+  const limit = visitorRequestsLimiter.check(ipKey);
+  if (!limit.allowed) {
+    return rateLimitExceededResponse(
+      limit.retryAfterSeconds,
+      '提交过于频繁，请稍后再试。'
     );
   }
 

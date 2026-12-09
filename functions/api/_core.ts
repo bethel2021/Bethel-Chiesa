@@ -531,7 +531,10 @@ export async function handleCreateVisitorRequest(
     proto?: string;
   }
 ): Promise<Response> {
-  if (typeof body.honeypot === 'string' && body.honeypot.trim().length > 0) {
+  const hasHoneypot =
+    (typeof body.honeypot === 'string' && body.honeypot.trim().length > 0) ||
+    (typeof body.website === 'string' && body.website.trim().length > 0);
+  if (hasHoneypot) {
     return jsonResponse({ ok: true, skipped: true });
   }
 

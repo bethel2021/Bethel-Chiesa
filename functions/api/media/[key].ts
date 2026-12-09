@@ -1,4 +1,9 @@
 import {
+  extractClientIp,
+  mediaLimiter,
+  rateLimitExceededResponse,
+} from '../_botGuard';
+import {
   getCloudflareDb,
   getWorkersDefaultCache,
   type PagesContext,
@@ -44,6 +49,11 @@ export async function onRequestGet(
       // Fallback gracefully to D1 if Edge Cache lookup errors
       cacheRequest = null;
     }
+  }
+
+  const limit = mediaLimiter.check(extractClientIp(context.request.headers));
+  if (!limit.allowed) {
+    return rateLimitExceededResponse(limit.retryAfterSeconds);
   }
 
   const dbRes = await getCloudflareDb(context.env);

@@ -91,6 +91,8 @@ export interface PublicChurchDataValue {
     contact: string;
     intent?: string;
     message: string;
+    honeypot?: string;
+    formRenderedAt?: number;
   }) => Promise<void>;
   refreshPublicSnapshot: () => Promise<void>;
 }
@@ -1174,12 +1176,25 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
   );
 
   const submitVisitorRequest = useCallback(
-    async (payload: { name: string; contact: string; intent?: string; message: string }) => {
+    async (payload: {
+      name: string;
+      contact: string;
+      intent?: string;
+      message: string;
+      honeypot?: string;
+      formRenderedAt?: number;
+    }) => {
       const L = FIELD_LIMITS.visitorRequest;
       const cleanName = clampStr(payload.name, L.name);
       const cleanContact = clampStr(payload.contact, L.contact);
       const cleanIntent = payload.intent ? clampStr(payload.intent, L.intent) : '';
       const cleanMessage = clampStr(payload.message, L.message);
+      const cleanHoneypot =
+        typeof payload.honeypot === 'string' ? payload.honeypot.slice(0, 200) : '';
+      const renderedAt =
+        typeof payload.formRenderedAt === 'number' && Number.isFinite(payload.formRenderedAt)
+          ? payload.formRenderedAt
+          : undefined;
 
       const res = await fetch('/api/visitor-requests', {
         method: 'POST',
@@ -1189,6 +1204,8 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
           contact: cleanContact,
           ...(cleanIntent ? { intent: cleanIntent } : {}),
           message: cleanMessage,
+          ...(cleanHoneypot ? { honeypot: cleanHoneypot } : {}),
+          ...(renderedAt !== undefined ? { formRenderedAt: renderedAt } : {}),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };

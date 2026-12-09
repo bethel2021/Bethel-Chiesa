@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { CheckCircle2, ExternalLink, MapPin, Navigation, Phone } from 'lucide-react';
 import { usePublicChurchData } from '../context/ChurchDataContext';
 import { FIELD_LIMITS } from '../data/cacheConfig';
@@ -25,6 +25,7 @@ export function ContactSection() {
   const [error, setError] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [submitted, setSubmitted] = useState<boolean>(false);
+  const formRenderedAtRef = useRef<number>(Date.now());
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -48,10 +49,16 @@ export function ContactSection() {
         name: form.name,
         contact: form.contact,
         message: form.message,
+        honeypot: form.website,
+        formRenderedAt: formRenderedAtRef.current,
       });
       setSubmitted(true);
-    } catch {
-      setError('提交留言时遇到网络问题，请稍后重试或拨打联系电话。');
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : '提交留言时遇到网络问题，请稍后重试或拨打联系电话。'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -171,7 +178,9 @@ export function ContactSection() {
                     <button
                       type="button"
                       onClick={() => {
+                        formRenderedAtRef.current = Date.now();
                         setForm(INITIAL_FORM);
+                        setError('');
                         setSubmitted(false);
                       }}
                       className="px-4 py-2 text-xs font-medium text-[var(--theme-accent)] border border-[var(--theme-accent)]/30 hover:bg-[var(--theme-accent)]/5 rounded-md transition-colors cursor-pointer"

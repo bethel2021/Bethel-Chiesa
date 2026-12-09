@@ -37,8 +37,21 @@ import {
 } from './functions/api/_db.ts';
 import { resolveVisitorIdentityFromHeaders } from './functions/api/_geo.ts';
 import {
+  adminLimiter,
+  clientIpLimiter,
+  extractClientIp,
+  isAnyCrawlerUserAgent,
+  isBotFormSubmission,
+  isSuspiciousAutomatedClient,
+  mediaLimiter,
+  publicBundleLimiter,
+  SlidingWindowLimiter,
+  verifyBrowserSameOriginAction,
+  visitorRequestsLimiter,
+  visitorTrackLimiter,
+} from './functions/api/_botGuard.ts';
+import {
   buildVisitorNotificationEmail,
-  isSameOriginRequest,
   parseRecipients,
   resolveAdminPortalUrl,
   resolveSenderAddress,
@@ -208,7 +221,10 @@ async function autoPullFromLiveSiteIfNeeded(db: SqlDb): Promise<void> {
     const sourceUrl = 'https://bethel-chiesa.pages.dev';
     const origin = await validateSafeRemoteSiteOrigin(sourceUrl);
     const bundleRes = await fetch(`${origin}/api/public-bundle`, {
-      headers: { Accept: 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'BethelChurch-PreviewSync/1.0',
+      },
       redirect: 'manual',
       signal: AbortSignal.timeout(12_000),
     });
@@ -226,6 +242,9 @@ async function autoPullFromLiveSiteIfNeeded(db: SqlDb): Promise<void> {
     for (const key of mediaKeys) {
       try {
         const mediaRes = await fetch(`${origin}/api/media/${encodeURIComponent(key)}`, {
+          headers: {
+            'User-Agent': 'BethelChurch-PreviewSync/1.0',
+          },
           redirect: 'manual',
           signal: AbortSignal.timeout(10_000),
         });
@@ -409,14 +428,66 @@ async function startServer(): Promise<void> {
       salt: process.env.VISITOR_IP_SALT,
     });
 
+  const notifyMailerLimiter = new SlidingWindowLimiter({
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 2,
+  });
+
+  const getReqIp = (req: Request): string => {
+    const extracted = extractClientIp({
+      get(name: string) {
+        return req.get(name) ?? null;
+      },
+    });
+    if (extracted !== 'unknown') return extracted;
+    return req.ip || req.socket.remoteAddress || 'unknown';
+  };
+
+  const enforceRateLimit = (
+    res: Response,
+    decision: { allowed: boolean; retryAfterSeconds: number },
+    message = '请求过于频繁，请稍后再试。'
+  ): boolean => {
+    if (decision.allowed) return true;
+    res.setHeader('Retry-After', String(Math.max(1, decision.retryAfterSeconds)));
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.status(429).json({ ok: false, error: message });
+    return false;
+  };
+
   const verifySameOrigin = (req: Request, res: Response): boolean => {
     const hostHeader = req.get('x-forwarded-host') || req.get('host');
-    if (!isSameOriginRequest(req.get('origin'), hostHeader)) {
+    const ok = verifyBrowserSameOriginAction({
+      originHeader: req.get('origin'),
+      refererHeader: req.get('referer'),
+      hostHeader,
+      secFetchSite: req.get('sec-fetch-site'),
+    });
+    if (!ok) {
       res.status(403).json({ ok: false, error: '非法请求来源。' });
       return false;
     }
     return true;
   };
+
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    if (isSuspiciousAutomatedClient(req.get('user-agent'))) {
+      res.status(403).json({ ok: false, error: '访问被拒绝：检测到异常自动化请求。' });
+      return;
+    }
+
+    if (req.path.startsWith('/admin/')) {
+      if (!enforceRateLimit(res, adminLimiter.check(getReqIp(req)))) {
+        return;
+      }
+    }
+
+    next();
+  });
 
   const authorizeExpressAdmin = async (
     req: Request,
@@ -440,11 +511,19 @@ async function startServer(): Promise<void> {
   };
 
   // Public APIs
-  app.get('/api/public-bundle', async (_req: Request, res: Response) => {
+  app.get('/api/public-bundle', async (req: Request, res: Response) => {
+    if (!enforceRateLimit(res, publicBundleLimiter.check(getReqIp(req)))) return;
     await sendWebResponse(res, await handleGetPublicBundle(db));
   });
 
   app.get('/api/client-ip', async (req: Request, res: Response) => {
+    if (isAnyCrawlerUserAgent(req.get('user-agent'))) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+    if (!verifySameOrigin(req, res)) return;
+    if (!enforceRateLimit(res, clientIpLimiter.check(getReqIp(req)))) return;
+
     const identity = await resolveReqIdentity(req);
     res.setHeader('Cache-Control', 'no-store, max-age=0');
     res.json(identity);
@@ -452,6 +531,13 @@ async function startServer(): Promise<void> {
 
   app.post('/api/visitor-track', async (req: Request, res: Response) => {
     if (!verifySameOrigin(req, res)) return;
+    if (isAnyCrawlerUserAgent(req.get('user-agent'))) {
+      res.setHeader('Cache-Control', 'no-store, max-age=0');
+      res.json({ totalVisitors: null, skipped: true });
+      return;
+    }
+    if (!enforceRateLimit(res, visitorTrackLimiter.check(getReqIp(req)))) return;
+
     const identity = await resolveReqIdentity(req);
     await sendWebResponse(res, await handleTrackVisitor(db, identity));
   });
@@ -463,6 +549,27 @@ async function startServer(): Promise<void> {
       res.status(400).json({ ok: false, error: '请求格式无效。' });
       return;
     }
+
+    const botCheck = isBotFormSubmission(body);
+    if (botCheck.isHoneypot) {
+      res.json({ ok: true, skipped: true });
+      return;
+    }
+    if (botCheck.tooFast) {
+      res.status(400).json({ ok: false, error: '提交速度过快，请确认信息后再提交。' });
+      return;
+    }
+
+    if (
+      !enforceRateLimit(
+        res,
+        visitorRequestsLimiter.check(getReqIp(req)),
+        '提交过于频繁，请稍后再试。'
+      )
+    ) {
+      return;
+    }
+
     const identity = await resolveReqIdentity(req);
     if (isRateLimited(identity.ipHash)) {
       res.status(429).json({ ok: false, error: '提交过于频繁，请稍后再试。' });
@@ -498,6 +605,7 @@ async function startServer(): Promise<void> {
   );
 
   app.get('/api/media/:key', async (req: Request, res: Response) => {
+    if (!enforceRateLimit(res, mediaLimiter.check(getReqIp(req)))) return;
     const key = typeof req.params.key === 'string' ? req.params.key : '';
     await sendWebResponse(res, await handleGetMedia(db, key, req.get('if-none-match')));
   });
@@ -577,7 +685,10 @@ async function startServer(): Promise<void> {
     let remoteBundle: Record<string, unknown>;
     try {
       const bundleRes = await fetch(`${origin}/api/public-bundle`, {
-        headers: { Accept: 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'BethelChurch-PreviewSync/1.0',
+        },
         redirect: 'manual',
         signal: AbortSignal.timeout(15_000),
       });
@@ -626,6 +737,9 @@ async function startServer(): Promise<void> {
     for (const key of mediaKeys) {
       try {
         const mediaRes = await fetch(`${origin}/api/media/${encodeURIComponent(key)}`, {
+          headers: {
+            'User-Agent': 'BethelChurch-PreviewSync/1.0',
+          },
           redirect: 'manual',
           signal: AbortSignal.timeout(15_000),
         });
@@ -774,8 +888,14 @@ async function startServer(): Promise<void> {
       res.status(400).json({ ok: false, error: 'Invalid payload' });
       return;
     }
-    if (typeof body.honeypot === 'string' && body.honeypot.trim().length > 0) {
+
+    const botCheck = isBotFormSubmission(body);
+    if (botCheck.isHoneypot) {
       res.json({ ok: true, skipped: true });
+      return;
+    }
+    if (botCheck.tooFast) {
+      res.status(400).json({ ok: false, error: '提交速度过快，请确认信息后再提交。' });
       return;
     }
 
@@ -788,6 +908,15 @@ async function startServer(): Promise<void> {
       return;
     }
 
+    if (
+      !enforceRateLimit(
+        res,
+        notifyMailerLimiter.check(getReqIp(req)),
+        '提交过于频繁，请稍后再试。'
+      )
+    ) {
+      return;
+    }
     const identity = await resolveReqIdentity(req);
     if (isRateLimited(identity.ipHash)) {
       res.status(429).json({ ok: false, skipped: true, reason: 'rate_limited' });

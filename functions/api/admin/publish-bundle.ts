@@ -1,5 +1,9 @@
 import { jsonResponse } from '../_auth';
-import { authorizeCloudflareAdmin, type PagesContext } from '../_cfContext';
+import {
+  authorizeCloudflareAdmin,
+  purgePublicBundleEdgeCache,
+  type PagesContext,
+} from '../_cfContext';
 import { rebuildPublicSnapshot } from '../_core';
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
@@ -13,5 +17,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       400
     );
   }
+  purgePublicBundleEdgeCache(context.request, context.waitUntil);
   return jsonResponse({ ok: true, ...rebuilt });
 }

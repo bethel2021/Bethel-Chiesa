@@ -1,6 +1,7 @@
 import {
   authorizeCloudflareAdmin,
   parseJsonObjectBody,
+  purgePublicBundleEdgeCache,
   type PagesContext,
 } from '../_cfContext';
 import { handleSyncAll } from '../_core';
@@ -12,5 +13,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const bodyRes = await parseJsonObjectBody(context.request);
   if (bodyRes.ok === false) return bodyRes.response;
 
-  return handleSyncAll(auth.db, bodyRes.body);
+  const res = await handleSyncAll(auth.db, bodyRes.body);
+  if (res.ok) {
+    purgePublicBundleEdgeCache(context.request, context.waitUntil);
+  }
+  return res;
 }

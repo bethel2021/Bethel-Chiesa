@@ -1,6 +1,7 @@
 import {
   authorizeCloudflareAdmin,
   parseJsonObjectBody,
+  purgePublicBundleEdgeCache,
   type PagesContext,
 } from '../../_cfContext';
 import { handleUpsertCollectionItem } from '../../_core';
@@ -15,5 +16,9 @@ export async function onRequestPut(
   if (bodyRes.ok === false) return bodyRes.response;
 
   const name = typeof context.params?.name === 'string' ? context.params.name : '';
-  return handleUpsertCollectionItem(auth.db, name, bodyRes.body);
+  const res = await handleUpsertCollectionItem(auth.db, name, bodyRes.body);
+  if (res.ok) {
+    purgePublicBundleEdgeCache(context.request, context.waitUntil);
+  }
+  return res;
 }

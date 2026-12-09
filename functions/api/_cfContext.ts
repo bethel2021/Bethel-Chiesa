@@ -1,12 +1,12 @@
 import firebaseConfig from '../../firebase-applet-config.json';
 import { jsonResponse, requireAdminAccess, resolveAdminAccess, type AdminAccessResult } from './_auth';
+import { verifyBrowserSameOriginAction } from './_botGuard';
 import {
   ensureSchema,
   wrapD1Database,
   type D1DatabaseLike,
   type SqlDb,
 } from './_db';
-import { isSameOriginRequest } from './_visitorNotify';
 
 export interface CloudflarePagesEnv {
   DB?: D1DatabaseLike;
@@ -21,6 +21,7 @@ export interface CloudflarePagesEnv {
 export interface WorkersEdgeCache {
   match(request: Request | string): Promise<Response | undefined>;
   put(request: Request | string, response: Response): Promise<void>;
+  delete?(request: Request | string): Promise<boolean>;
 }
 
 export function getWorkersDefaultCache(): WorkersEdgeCache | null {
@@ -40,8 +41,28 @@ export function getWorkersDefaultCache(): WorkersEdgeCache | null {
   return null;
 }
 
+export function purgePublicBundleEdgeCache(
+  request: Request,
+  waitUntil?: (promise: Promise<unknown>) => void
+): void {
+  const edgeCache = getWorkersDefaultCache();
+  if (!edgeCache || typeof edgeCache.delete !== 'function') return;
+  try {
+    const targetUrl = new URL('/api/public-bundle', request.url);
+    const cacheKey = new Request(targetUrl.toString(), { method: 'GET' });
+    const job = edgeCache.delete(cacheKey).catch(() => false);
+    if (typeof waitUntil === 'function') {
+      waitUntil(job);
+    } else {
+      void job;
+    }
+  } catch {
+    // Ignore invalid URL
+  }
+}
+
 export interface PagesContext<P = Record<string, string | string[]>> {
-  request: Request & { cf?: { country?: string; region?: string } };
+  request: Request & { cf?: { country?: string; region?: string; botManagement?: unknown; threatScore?: number } };
   env?: CloudflarePagesEnv;
   params?: P;
   waitUntil?: (promise: Promise<unknown>) => void;
@@ -70,7 +91,13 @@ export async function getCloudflareDb(env?: CloudflarePagesEnv): Promise<
 
 export function requireSameOrigin(request: Request): Response | null {
   const host = request.headers.get('x-forwarded-host') || request.headers.get('host');
-  if (!isSameOriginRequest(request.headers.get('origin'), host)) {
+  const ok = verifyBrowserSameOriginAction({
+    originHeader: request.headers.get('origin'),
+    refererHeader: request.headers.get('referer'),
+    hostHeader: host,
+    secFetchSite: request.headers.get('sec-fetch-site'),
+  });
+  if (!ok) {
     return jsonResponse({ ok: false, error: '非法请求来源。' }, 403);
   }
   return null;
