@@ -416,7 +416,10 @@ async function cleanupOrphanedMediaKeys(
   }
 }
 
-export async function handleGetPublicBundle(db: SqlDb): Promise<Response> {
+export async function handleGetPublicBundle(
+  db: SqlDb,
+  ifNoneMatch?: string | null
+): Promise<Response> {
   const row = await db
     .prepare('SELECT bundle_json, version, updated_at FROM public_snapshot WHERE id = ? LIMIT 1')
     .bind('public_bundle')
@@ -428,6 +431,17 @@ export async function handleGetPublicBundle(db: SqlDb): Promise<Response> {
       200,
       { 'cache-control': 'no-cache, max-age=0' }
     );
+  }
+
+  const etag = `"v${Number(row.version)}"`;
+  if (ifNoneMatch && ifNoneMatch.includes(etag)) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        etag,
+        'cache-control': 'public, max-age=0, must-revalidate',
+      },
+    });
   }
 
   let bundle: unknown = null;
@@ -447,7 +461,7 @@ export async function handleGetPublicBundle(db: SqlDb): Promise<Response> {
     200,
     {
       'cache-control': 'public, max-age=0, must-revalidate',
-      etag: `"v${Number(row.version)}"`,
+      etag,
     }
   );
 }

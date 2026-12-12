@@ -15,7 +15,7 @@ import {
 import { filterSafeImageSrc } from '../utils/urlSafety';
 import { SafeImage } from './SafeImage';
 
-const INITIAL_VISIBLE_ALBUMS = 7;
+const INITIAL_VISIBLE_ALBUMS = 12;
 
 function getAlbumPhotos(item: MinistryRosterItem): string[] {
   const rawList = [item.image, ...(item.galleryImages ?? [])];

@@ -28,7 +28,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
             status: 304,
             headers: {
               etag: cachedEtag,
-              'cache-control': 'public, max-age=15, s-maxage=120, stale-while-revalidate=60',
+              'cache-control': 'public, max-age=0, s-maxage=10, must-revalidate',
             },
           });
         }
@@ -48,14 +48,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const dbRes = await getCloudflareDb(context.env);
   if (dbRes.ok === false) return dbRes.response;
 
-  const response = await handleGetPublicBundle(dbRes.db);
+  const response = await handleGetPublicBundle(dbRes.db, ifNoneMatch);
   if (edgeCache && cacheRequest && response.status === 200) {
     const bodyText = await response.text();
     const edgeHeaders = new Headers(response.headers);
     if (edgeHeaders.has('etag')) {
       edgeHeaders.set(
         'cache-control',
-        'public, max-age=15, s-maxage=120, stale-while-revalidate=60'
+        'public, max-age=0, s-maxage=10, must-revalidate'
       );
       const cachedResponse = new Response(bodyText, {
         status: response.status,

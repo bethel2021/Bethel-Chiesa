@@ -424,63 +424,86 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
 
   const loadSingleDocPublicBundle = useCallback(
     async (forceRefresh = false) => {
-      if (!forceRefresh) {
-        const cached = readLocalBundleCache();
-        if (isCacheFresh(cached) && cached.hasCloudBundle) {
-          applyBundleToState(cached.bundle);
-          setHasCloudData(true);
-          setHasPublicBundle(true);
-          setDataSource('local-cache');
-          setLastSyncedAt(cached.cachedAt);
-          setCloudLoading(false);
-          return;
-        }
+      const cached = !forceRefresh ? readLocalBundleCache() : null;
+      const hasFreshLocal = Boolean(!forceRefresh && isCacheFresh(cached) && cached?.hasCloudBundle);
+
+      if (hasFreshLocal && cached) {
+        applyBundleToState(cached.bundle);
+        setHasCloudData(true);
+        setHasPublicBundle(true);
+        setDataSource('local-cache');
+        setLastSyncedAt(cached.cachedAt);
+        setCloudLoading(false);
+      } else {
+        setCloudLoading(true);
       }
 
-      setCloudLoading(true);
+      const applyIncomingIfChanged = (incoming: PublicBundleData) => {
+        const shouldApplyState =
+          !hasFreshLocal ||
+          !cached ||
+          incoming.version !== cached.bundle.version ||
+          JSON.stringify(incoming) !== JSON.stringify(cached.bundle);
+        if (shouldApplyState) {
+          applyBundleToState(incoming);
+        }
+        const syncedAt = writeLocalBundleCache(incoming, true);
+        setHasCloudData(true);
+        setHasPublicBundle(true);
+        setQuotaExceeded(false);
+        setDataSource('cloud-bundle');
+        setLastSyncedAt(syncedAt);
+      };
+
       try {
         const earlyResult = !forceRefresh ? await awaitEarlyPrefetchedBundle() : null;
         if (earlyResult?.status === 'ok') {
-          const data = earlyResult.bundle;
-          applyBundleToState(data);
-          const syncedAt = writeLocalBundleCache(data, true);
-          setHasCloudData(true);
-          setHasPublicBundle(true);
-          setQuotaExceeded(false);
-          setDataSource('cloud-bundle');
-          setLastSyncedAt(syncedAt);
+          applyIncomingIfChanged(earlyResult.bundle);
           return;
         }
 
-        if (earlyResult?.status !== 'not-found') {
-          const res = await fetch('/api/public-bundle', {
-            headers: { Accept: 'application/json' },
-            ...(forceRefresh ? { cache: 'no-store' as const } : {}),
-          });
-          if (res.ok) {
-            const payload = (await res.json()) as {
-              exists?: boolean;
-              bundle?: PublicBundleData | null;
-            };
-            if (payload.exists && payload.bundle) {
-              applyBundleToState(payload.bundle);
-              const syncedAt = writeLocalBundleCache(payload.bundle, true);
-              setHasCloudData(true);
-              setHasPublicBundle(true);
-              setQuotaExceeded(false);
-              setDataSource('cloud-bundle');
-              setLastSyncedAt(syncedAt);
-              return;
-            }
+        if (earlyResult?.status === 'not-found') {
+          clearLocalBundleCache();
+          setHasCloudData(false);
+          setHasPublicBundle(false);
+          setQuotaExceeded(false);
+          setDataSource('empty');
+          setLastSyncedAt(null);
+          return;
+        }
+
+        const res = await fetch('/api/public-bundle', {
+          headers: { Accept: 'application/json' },
+          cache: forceRefresh ? 'no-store' : 'no-cache',
+        });
+        if (res.ok) {
+          const payload = (await res.json()) as {
+            exists?: boolean;
+            bundle?: PublicBundleData | null;
+          };
+          if (payload.exists && payload.bundle) {
+            applyIncomingIfChanged(payload.bundle);
+            return;
+          }
+          if (payload.exists === false) {
+            clearLocalBundleCache();
+            setHasCloudData(false);
+            setHasPublicBundle(false);
+            setQuotaExceeded(false);
+            setDataSource('empty');
+            setLastSyncedAt(null);
+            return;
           }
         }
 
-        clearLocalBundleCache();
-        setHasCloudData(false);
-        setHasPublicBundle(false);
-        setQuotaExceeded(false);
-        setDataSource('empty');
-        setLastSyncedAt(null);
+        if (!hasFreshLocal && !(cached?.hasCloudBundle && cached.bundle)) {
+          clearLocalBundleCache();
+          setHasCloudData(false);
+          setHasPublicBundle(false);
+          setQuotaExceeded(false);
+          setDataSource('empty');
+          setLastSyncedAt(null);
+        }
       } catch {
         // Keep local cache rendered if network fails
       } finally {
@@ -532,8 +555,8 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (publicBootStartedRef.current) return;
-    publicBootStartedRef.current = true;
     if (adminSessionRequested) return;
+    publicBootStartedRef.current = true;
 
     if (earlyPrefetchBundleRef.current) {
       const syncedAt = writeLocalBundleCache(earlyPrefetchBundleRef.current, true);

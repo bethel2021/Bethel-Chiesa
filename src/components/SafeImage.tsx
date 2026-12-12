@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Church } from 'lucide-react';
 import { DATA_IMAGE_URI_REGEX } from '../lib/mediaStorage';
 import { SAFE_HTTP_OR_ROOT_RELATIVE_REGEX } from '../utils/urlSafety';
@@ -33,6 +33,11 @@ export function SafeImage({
 
   const [hasError, setHasError] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+    setIsPortrait(false);
+  }, [effectiveSrc]);
 
   if (defer) {
     return (

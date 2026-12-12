@@ -25,13 +25,13 @@ export function buildHeadPrefetchScript(): string {
         if (cached && typeof cached.cachedAt === 'number' && Date.now() - cached.cachedAt < TTL) {
           var cachedHero = cached.bundle && cached.bundle.churchInfo && cached.bundle.churchInfo.heroImage;
           preloadImageUrl(cachedHero);
-          return;
         }
       }
     } catch (_) {}
 
     var bridge = window.__BETHEL_PREFETCH__ = window.__BETHEL_PREFETCH__ || {};
     bridge.bundlePromise = fetch('/api/public-bundle', {
+      cache: 'no-cache',
       headers: { Accept: 'application/json' }
     }).then(function(res) {
       if (!res.ok) {

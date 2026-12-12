@@ -513,7 +513,7 @@ async function startServer(): Promise<void> {
   // Public APIs
   app.get('/api/public-bundle', async (req: Request, res: Response) => {
     if (!enforceRateLimit(res, publicBundleLimiter.check(getReqIp(req)))) return;
-    await sendWebResponse(res, await handleGetPublicBundle(db));
+    await sendWebResponse(res, await handleGetPublicBundle(db, req.get('if-none-match')));
   });
 
   app.get('/api/client-ip', async (req: Request, res: Response) => {

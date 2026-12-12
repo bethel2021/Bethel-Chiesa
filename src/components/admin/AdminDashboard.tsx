@@ -195,8 +195,9 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
       await syncModifiedContentToCloud();
       setSyncStatus({
         type: 'success',
-        message:
-          '已将当前内容写入 Cloudflare D1 数据库并更新访客端公开快照，前端加载仅需单次极速请求。',
+        message: supportsRemotePull
+          ? '已将当前内容写入本地预览数据库并更新本地快照（仅在当前预览容器生效，不会修改线上 bethel-chiesa.pages.dev）。'
+          : '已将当前内容写入 Cloudflare D1 数据库并更新访客端公开快照，访客刷新即可看到最新内容。',
       });
     } catch (err) {
       setSyncStatus({
@@ -652,7 +653,7 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
               <div className="bg-white border border-[#E5DFD3] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-[#1C1917] tabular-nums">
-                    Cloudflare D1 公开快照：
+                    {supportsRemotePull ? '本地预览数据库快照：' : 'Cloudflare D1 公开快照：'}
                     <span className={hasPublicBundle ? 'text-[#14532D]' : 'text-[#9A3412]'}>
                       {hasPublicBundle ? '已同步' : '待生成'}
                     </span>
@@ -660,7 +661,9 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
                     <span className="text-[#57534E]">最近同步：{formattedSyncTime}</span>
                   </p>
                   <p className="text-xs text-[#57534E]">
-                    已启用 D1 单接口快照 + 30 分钟本地缓存与图片边缘强缓存分发，无需额外对象存储。
+                    {supportsRemotePull
+                      ? '当前处于本地预览模式：后台修改与“同步”仅写入预览容器本地库，不会影响线上网站（bethel-chiesa.pages.dev）。如需让线上访客看到新内容，请在部署后登录线上后台进行修改并同步。'
+                      : '已启用 D1 单接口快照 + 自动版本校验与边缘节点缓存分发，后台更新后访客刷新页面即可自动获取最新内容。'}
                   </p>
                   {backupProgress && (
                     <p className="text-xs text-[#1E3A5F] font-medium pt-1">{backupProgress}</p>
@@ -685,7 +688,11 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
                     className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] disabled:opacity-60 rounded-md whitespace-nowrap cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                    {syncing ? '正在同步…' : '同步修改内容到 D1'}
+                    {syncing
+                      ? '正在同步…'
+                      : supportsRemotePull
+                      ? '同步修改内容到本地库'
+                      : '同步修改内容到 D1'}
                   </button>
                 </div>
               </div>
