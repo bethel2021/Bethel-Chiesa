@@ -33,7 +33,11 @@ export async function onRequest(context: MiddlewareContext): Promise<Response> {
     );
   }
 
-  if (hasLowCloudflareBotScore(request.cf) && MUTATION_METHODS.has(request.method)) {
+  const hasBearerAuth = (request.headers.get('authorization') ?? '').startsWith('Bearer ');
+  const isAdminMutation =
+    hasBearerAuth && (isAdminPath || url.pathname === '/api/media/upload');
+
+  if (!isAdminMutation && hasLowCloudflareBotScore(request.cf) && MUTATION_METHODS.has(request.method)) {
     return new Response(
       JSON.stringify({ ok: false, error: '请求未通过自动化安全校验，请刷新页面后重试。' }),
       {

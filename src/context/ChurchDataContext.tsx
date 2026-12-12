@@ -126,6 +126,10 @@ export interface ChurchAdminActionsValue {
     pulledImages: number;
     skippedImages: number;
   }>;
+  pushToLiveSite: (targetUrl: string) => Promise<{
+    uploadedImages: number;
+    reusedImages: number;
+  }>;
   backupToFirestore: (onProgress?: (step: string) => void) => Promise<{
     backedUpImages: number;
     backedUpDocs: number;
@@ -904,6 +908,24 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
     [adminFetch, applyBundleToState, loadSingleDocPublicBundle, syncLocalCacheFromServerBundle]
   );
 
+  const pushToLiveSite = useCallback(
+    async (targetUrl: string) => {
+      const res = await adminFetch<{
+        ok?: boolean;
+        uploadedImages?: number;
+        reusedImages?: number;
+      }>('/api/admin/push-to-site', {
+        method: 'POST',
+        body: JSON.stringify({ targetUrl: targetUrl.trim() }),
+      });
+      return {
+        uploadedImages: Number(res.uploadedImages ?? 0),
+        reusedImages: Number(res.reusedImages ?? 0),
+      };
+    },
+    [adminFetch]
+  );
+
   const backupToFirestore = useCallback(
     async (onProgress?: (step: string) => void) => {
       const { backupD1ToFirestore } = await import('../lib/firestoreBackup');
@@ -1439,6 +1461,7 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
       refreshAdminData,
       checkRemotePullSupported,
       pullFromLiveSite,
+      pushToLiveSite,
       backupToFirestore,
       saveSiteTheme,
       saveChurchInfo,
@@ -1466,6 +1489,7 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
       refreshAdminData,
       checkRemotePullSupported,
       pullFromLiveSite,
+      pushToLiveSite,
       backupToFirestore,
       saveSiteTheme,
       saveChurchInfo,

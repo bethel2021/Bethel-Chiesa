@@ -1,7 +1,6 @@
 User-agent: *
 Disallow: /api/
 Disallow: /admin
-Disallow: /seed-data/
 
 User-agent: Bytespider
 Disallow: /

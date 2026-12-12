@@ -14,6 +14,7 @@ import {
   Menu,
   Palette,
   RefreshCw,
+  Send,
   ShieldCheck,
   UploadCloud,
   Users,
@@ -103,6 +104,7 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
     refreshAdminData,
     checkRemotePullSupported,
     pullFromLiveSite,
+    pushToLiveSite,
     backupToFirestore,
   } = useChurchAdminActions();
 
@@ -131,6 +133,7 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
     }
   });
   const [pullingRemote, setPullingRemote] = useState(false);
+  const [pushingRemote, setPushingRemote] = useState(false);
   const [refreshingAdmin, setRefreshingAdmin] = useState(false);
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
@@ -196,7 +199,7 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
       setSyncStatus({
         type: 'success',
         message: supportsRemotePull
-          ? '已写入本地数据库并更新部署同步包（public/seed-data），推送部署到线上后会自动同步更新 Cloudflare D1 与线上网站。'
+          ? '已将当前修改保存至本地预览数据库，请使用下方「推送本地内容到线上网站」直接同步至线上 Cloudflare D1，或推送部署最新代码。'
           : '已将当前内容写入 Cloudflare D1 数据库并更新访客端公开快照，访客刷新即可看到最新内容。',
       });
     } catch (err) {
@@ -265,6 +268,45 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
       });
     } finally {
       setPullingRemote(false);
+    }
+  };
+
+  const handlePushToRemoteSite = async () => {
+    if (!isMainAdmin || pushingRemote || pullingRemote) return;
+    const trimmed = remoteSiteUrl.trim();
+    if (!trimmed) {
+      setSyncStatus({
+        type: 'error',
+        message: '请先填写您已部署的线上网站地址（例如 https://bethel-chiesa.pages.dev）。',
+      });
+      return;
+    }
+    setPushingRemote(true);
+    setSyncStatus(null);
+    try {
+      try {
+        window.localStorage.setItem('bethel_preview_source_url', trimmed);
+      } catch {
+        // Ignore storage errors
+      }
+      const res = await pushToLiveSite(trimmed);
+      const imgNote =
+        res.uploadedImages > 0
+          ? `（新上传 ${res.uploadedImages} 张图片，复用线上已有 ${res.reusedImages} 张图片）`
+          : res.reusedImages > 0
+          ? `（已核验复用线上 ${res.reusedImages} 张图片）`
+          : '';
+      setSyncStatus({
+        type: 'success',
+        message: `已将本地全部图文内容直接推送至线上 Cloudflare D1 数据库${imgNote}，访客刷新线上网站即可立即生效。`,
+      });
+    } catch (err) {
+      setSyncStatus({
+        type: 'error',
+        message: getFriendlyAdminError(err, '推送本地内容到线上网站失败，请核对网址或登录状态后重试。'),
+      });
+    } finally {
+      setPushingRemote(false);
     }
   };
 
@@ -653,7 +695,7 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
               <div className="bg-white border border-[#E5DFD3] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-[#1C1917] tabular-nums">
-                    {supportsRemotePull ? '本地预览与部署同步包：' : 'Cloudflare D1 公开快照：'}
+                    {supportsRemotePull ? '本地预览数据库快照：' : 'Cloudflare D1 公开快照：'}
                     <span className={hasPublicBundle ? 'text-[#14532D]' : 'text-[#9A3412]'}>
                       {hasPublicBundle ? '已就绪' : '待生成'}
                     </span>
@@ -662,7 +704,7 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
                   </p>
                   <p className="text-xs text-[#57534E]">
                     {supportsRemotePull
-                      ? '本地后台保存修改时会自动导出同步快照与媒体文件到部署包；推送并部署到 Cloudflare Pages 后，线上网站与 D1 数据库将自动同步为当前修改内容。'
+                      ? '本地后台修改会保存至当前预览库；确认预览无误后，可在下方点击「推送本地内容到线上网站」直接写入线上 Cloudflare D1，立即生效。'
                       : '已启用 D1 单接口快照 + 自动版本校验与边缘节点缓存分发，后台更新后访客刷新页面即可自动获取最新内容。'}
                   </p>
                   {backupProgress && (
@@ -674,7 +716,7 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
                     <button
                       type="button"
                       onClick={handleBackupToFirestore}
-                      disabled={backingUpFirestore || syncing}
+                      disabled={backingUpFirestore || syncing || pushingRemote || pullingRemote}
                       className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#1E3A5F] bg-white border border-[#D6CFC2] hover:bg-[#F3EFE6] disabled:opacity-60 rounded-md whitespace-nowrap cursor-pointer"
                     >
                       <UploadCloud className="w-3.5 h-3.5" />
@@ -684,14 +726,14 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
                   <button
                     type="button"
                     onClick={handleSyncToCloud}
-                    disabled={syncing || backingUpFirestore}
+                    disabled={syncing || backingUpFirestore || pushingRemote || pullingRemote}
                     className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] disabled:opacity-60 rounded-md whitespace-nowrap cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
                     {syncing
                       ? '正在同步…'
                       : supportsRemotePull
-                      ? '保存并更新部署同步包'
+                      ? '保存本地预览快照'
                       : '同步修改内容到 D1'}
                   </button>
                 </div>
@@ -701,29 +743,40 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
                 <div className="bg-[#FAF8F4] border border-[#D6CFC2] rounded-lg p-5 space-y-3">
                   <div>
                     <h3 className="text-sm font-semibold text-[#1C1917]">
-                      从线上地址拉取数据到本地预览
+                      本地预览与线上网站双向同步
                     </h3>
                     <p className="text-xs text-[#57534E] mt-1 leading-relaxed">
-                      仅用于当前预览容器：输入您已部署的 Cloudflare Pages 线上网址（须为 https://），即可将线上的公开内容与 D1 图片同步拉取到本地预览库，不会修改线上生产数据。
+                      仅用于当前预览环境：填写已部署的 Cloudflare Pages 线上网址（须为 https://）。「拉取」仅更新本地预览库；「推送」会将当前本地全部图文及新增图片直接同步至线上 D1 数据库，线上访客刷新即可生效。
                     </p>
                   </div>
-                  <div className="flex flex-col sm:flex-row gap-2.5">
+                  <div className="flex flex-col lg:flex-row gap-2.5">
                     <input
                       type="url"
                       value={remoteSiteUrl}
                       onChange={(e) => setRemoteSiteUrl(e.target.value)}
-                      placeholder="https://your-site.pages.dev 或您的线上自定义域名"
+                      placeholder="https://bethel-chiesa.pages.dev 或您的线上自定义域名"
                       className="flex-1 min-w-0 px-3 py-2 text-xs bg-white border border-[#D6CFC2] rounded-md text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1E3A5F]"
                     />
-                    <button
-                      type="button"
-                      onClick={handlePullFromRemoteSite}
-                      disabled={pullingRemote || syncing || backingUpFirestore}
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] disabled:opacity-60 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Download className={`w-3.5 h-3.5 ${pullingRemote ? 'animate-bounce' : ''}`} />
-                      {pullingRemote ? '正在拉取图文与图片…' : '拉取线上数据到本地预览'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handlePullFromRemoteSite}
+                        disabled={pullingRemote || pushingRemote || syncing || backingUpFirestore}
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#1E3A5F] bg-white border border-[#D6CFC2] hover:bg-[#F3EFE6] disabled:opacity-60 rounded-md whitespace-nowrap cursor-pointer"
+                      >
+                        <Download className={`w-3.5 h-3.5 ${pullingRemote ? 'animate-bounce' : ''}`} />
+                        {pullingRemote ? '正在拉取…' : '拉取线上数据到本地预览'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handlePushToRemoteSite}
+                        disabled={pushingRemote || pullingRemote || syncing || backingUpFirestore}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] disabled:opacity-60 rounded-md whitespace-nowrap cursor-pointer"
+                      >
+                        <Send className={`w-3.5 h-3.5 ${pushingRemote ? 'animate-pulse' : ''}`} />
+                        {pushingRemote ? '正在推送至线上 D1…' : '推送本地内容到线上网站'}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

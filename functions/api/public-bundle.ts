@@ -11,7 +11,7 @@ import {
 } from './_cfContext';
 import { handleGetPublicBundle } from './_core';
 import {
-  ensureSeedSyncedFromAssets,
+  ensureSeedSyncedFromDeploy,
   isSeedSyncCheckedInIsolate,
 } from './_seedSync';
 
@@ -26,7 +26,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   if (!isSeedSyncCheckedInIsolate()) {
     preloadedDb = await getCloudflareDb(context.env);
     if (preloadedDb.ok === false) return preloadedDb.response;
-    appliedNewSeed = await ensureSeedSyncedFromAssets(context.env, preloadedDb.db);
+    appliedNewSeed = await ensureSeedSyncedFromDeploy(preloadedDb.db);
     if (appliedNewSeed) {
       purgePublicBundleEdgeCache(context.request, context.waitUntil);
     }

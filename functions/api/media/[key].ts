@@ -10,7 +10,7 @@ import {
 } from '../_cfContext';
 import { handleGetMedia, SAFE_MEDIA_KEY_REGEX } from '../_core';
 import { createD1MediaStore } from '../_db';
-import { fetchSeedMediaAsset } from '../_seedSync';
+import { getEmbeddedSeedMedia } from '../_seedSync';
 
 export async function onRequestGet(
   context: PagesContext<{ key?: string }>
@@ -61,7 +61,7 @@ export async function onRequestGet(
 
   let response = await handleGetMedia(dbRes.db, key, ifNoneMatch);
   if (response.status === 404) {
-    const asset = await fetchSeedMediaAsset(context.env, key);
+    const asset = getEmbeddedSeedMedia(key);
     if (asset) {
       try {
         await createD1MediaStore(dbRes.db).put(key, asset.bytes, asset.mime);

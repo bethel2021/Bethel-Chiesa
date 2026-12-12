@@ -4,12 +4,12 @@ import {
   type PagesContext,
 } from '../_cfContext';
 import { handleGetAdminWorkspace } from '../_core';
-import { ensureSeedSyncedFromAssets } from '../_seedSync';
+import { ensureSeedSyncedFromDeploy } from '../_seedSync';
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const auth = await authorizeCloudflareAdmin(context);
   if (auth.ok === false) return auth.response;
-  const applied = await ensureSeedSyncedFromAssets(context.env, auth.db);
+  const applied = await ensureSeedSyncedFromDeploy(auth.db);
   if (applied) {
     purgePublicBundleEdgeCache(context.request, context.waitUntil);
   }
