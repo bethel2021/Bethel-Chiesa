@@ -20,7 +20,6 @@ import { SafeImage } from '../SafeImage';
 import {
   MINISTRY_CATEGORY_LABELS,
   MINISTRY_CATEGORY_OPTIONS,
-  MINISTRY_CATEGORY_ORDER,
   type MinistryRosterCategory,
   type MinistryRosterItem,
   type WeekdayMinistry,
@@ -51,27 +50,12 @@ export function AdminMinistryEditor({ mode }: { mode: 'roster' | 'weekday' }) {
   );
   const [saving, setSaving] = useState(false);
 
-  const [filterCat, setFilterCat] = useState<'all' | MinistryRosterCategory>('all');
   const [editingRoster, setEditingRoster] = useState<MinistryRosterItem | null>(null);
   const [editingWeekday, setEditingWeekday] = useState<WeekdayMinistry | null>(null);
 
   const sortedMoments = useMemo(
-    () =>
-      [...ministryRoster].sort((a, b) => {
-        const catDiff =
-          (MINISTRY_CATEGORY_ORDER[a.category] ?? 99) -
-          (MINISTRY_CATEGORY_ORDER[b.category] ?? 99);
-        return catDiff !== 0 ? catDiff : a.sortOrder - b.sortOrder;
-      }),
+    () => [...ministryRoster].sort((a, b) => a.sortOrder - b.sortOrder),
     [ministryRoster]
-  );
-
-  const visibleMoments = useMemo(
-    () =>
-      filterCat === 'all'
-        ? sortedMoments
-        : sortedMoments.filter((item) => item.category === filterCat),
-    [filterCat, sortedMoments]
   );
 
   const handleSaveRoster = async (e: FormEvent) => {
@@ -466,7 +450,7 @@ export function AdminMinistryEditor({ mode }: { mode: 'roster' | 'weekday' }) {
               setGalleryProgressText('');
               setEditingRoster({
                 id: '',
-                category: filterCat === 'all' ? 'choir' : filterCat,
+                category: 'choir',
                 title: '',
                 image: '',
                 galleryImages: [],
@@ -485,37 +469,14 @@ export function AdminMinistryEditor({ mode }: { mode: 'roster' | 'weekday' }) {
 
       <StatusBanner status={status} onClear={() => setStatus(null)} />
 
-      {/* Category Tabs */}
-      <div className="flex flex-wrap gap-1.5">
-        {(
-          [{ id: 'all', label: '全部专题相册' }, ...MINISTRY_CATEGORY_OPTIONS] as {
-            id: 'all' | MinistryRosterCategory;
-            label: string;
-          }[]
-        ).map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setFilterCat(id)}
-            className={`px-3.5 py-2 text-xs font-medium rounded-md cursor-pointer ${
-              filterCat === id
-                ? 'bg-[#1E3A5F] text-white'
-                : 'bg-white text-[#57534E] border border-[#E5DFD3]'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
       {/* Moments List Table */}
       <div className="bg-white border border-[#E5DFD3] rounded-lg divide-y divide-[#EFEAE0]">
-        {visibleMoments.length === 0 ? (
+        {sortedMoments.length === 0 ? (
           <div className="px-6 py-8 text-center text-xs text-[#78716C]">
-            当前分类暂无活动专题相册，点击右上角“新增活动专题相册”添加。
+            暂无活动专题相册，点击右上角“新增活动专题相册”添加。
           </div>
         ) : (
-          visibleMoments.map((item) => {
+          sortedMoments.map((item) => {
             const totalPhotos = (item.image ? 1 : 0) + (item.galleryImages?.length ?? 0);
             return (
               <div
