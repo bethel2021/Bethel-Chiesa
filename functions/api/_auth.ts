@@ -120,11 +120,11 @@ export async function resolveAdminAccess(
   }
 
   const row = await db
-    .prepare('SELECT uid, can_view_visitor_stats FROM admins WHERE uid = ? LIMIT 1')
+    .prepare('SELECT uid, email, can_view_visitor_stats FROM admins WHERE uid = ? LIMIT 1')
     .bind(uid)
-    .first<{ uid: string; can_view_visitor_stats: number }>();
+    .first<{ uid: string; email: string; can_view_visitor_stats: number }>();
 
-  if (!row) {
+  if (!row || row.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
     return {
       ok: true,
       access: {

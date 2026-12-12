@@ -5,6 +5,7 @@ import { createD1MediaStore, type SqlDb, type SqlPreparedStatement } from './_db
 import type { GeoIdentity } from './_geo';
 import {
   buildVisitorNotificationEmail,
+  DEFAULT_ADMIN_EMAIL,
   parseRecipients,
   resolveAdminPortalUrl,
   resolveSenderAddress,
@@ -1323,7 +1324,7 @@ export async function handleUpsertAdmin(
   const displayName = clampStr(body.displayName, L.displayName);
   const canViewVisitorStats = body.canViewVisitorStats === true ? 1 : 0;
 
-  if (!/^[a-zA-Z0-9_-]+$/.test(uid)) {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
     return jsonResponse(
       { ok: false, error: '管理员 UID 格式无效（仅支持字母、数字、下划线或连字符）。' },
       400
@@ -1332,8 +1333,25 @@ export async function handleUpsertAdmin(
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     return jsonResponse({ ok: false, error: '请输入有效的同工邮箱地址。' }, 400);
   }
+  if (email.toLowerCase() === DEFAULT_ADMIN_EMAIL.toLowerCase()) {
+    return jsonResponse(
+      { ok: false, error: '主管理员账号已默认拥有全部权限，无需重复添加至子管理员名录。' },
+      400
+    );
+  }
   if (!displayName) {
     return jsonResponse({ ok: false, error: '请填写同工称呼。' }, 400);
+  }
+
+  const existingByEmail = await db
+    .prepare('SELECT uid FROM admins WHERE LOWER(email) = LOWER(?) AND uid != ? LIMIT 1')
+    .bind(email, uid)
+    .first<{ uid: string }>();
+  if (existingByEmail) {
+    return jsonResponse(
+      { ok: false, error: '该邮箱已绑定至其他授权管理员 UID，请勿重复授权。' },
+      409
+    );
   }
 
   const nowIso = new Date().toISOString();
@@ -1367,14 +1385,17 @@ export async function handleUpdateAdminStatsPerm(
   body: Record<string, unknown>
 ): Promise<Response> {
   const cleanUid = uid.trim();
-  if (!cleanUid) {
-    return jsonResponse({ ok: false, error: '缺少用户 UID。' }, 400);
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanUid)) {
+    return jsonResponse({ ok: false, error: '无效的用户 UID。' }, 400);
   }
   const canView = body.canViewVisitorStats === true ? 1 : 0;
-  await db
+  const res = await db
     .prepare('UPDATE admins SET can_view_visitor_stats = ? WHERE uid = ?')
     .bind(canView, cleanUid)
     .run();
+  if (Number(res.meta?.changes ?? 0) === 0) {
+    return jsonResponse({ ok: false, error: '未找到对应的授权同工记录。' }, 404);
+  }
   return jsonResponse({ ok: true });
 }
 
@@ -1384,8 +1405,8 @@ export async function handleDeleteAdmin(
   targetUid: string
 ): Promise<Response> {
   const cleanUid = targetUid.trim();
-  if (!cleanUid) {
-    return jsonResponse({ ok: false, error: '缺少用户 UID。' }, 400);
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanUid)) {
+    return jsonResponse({ ok: false, error: '无效的用户 UID。' }, 400);
   }
   if (cleanUid === actorUid) {
     return jsonResponse(
@@ -1393,7 +1414,13 @@ export async function handleDeleteAdmin(
       400
     );
   }
-  await db.prepare('DELETE FROM admins WHERE uid = ?').bind(cleanUid).run();
+  const res = await db
+    .prepare('DELETE FROM admins WHERE uid = ? AND LOWER(email) != LOWER(?)')
+    .bind(cleanUid, DEFAULT_ADMIN_EMAIL)
+    .run();
+  if (Number(res.meta?.changes ?? 0) === 0) {
+    return jsonResponse({ ok: false, error: '未找到可撤销的授权同工记录。' }, 404);
+  }
   return jsonResponse({ ok: true });
 }
 
@@ -1497,7 +1524,14 @@ export async function handleImportLegacyData(
       const uid = clampStr(obj.uid, FIELD_LIMITS.adminUser.uid);
       const email = clampStr(obj.email, FIELD_LIMITS.adminUser.email);
       const displayName = clampStr(obj.displayName, FIELD_LIMITS.adminUser.displayName);
-      if (!uid || !email || !displayName) continue;
+      if (
+        !/^[a-zA-Z0-9_-]{1,128}$/.test(uid) ||
+        !email ||
+        !displayName ||
+        email.toLowerCase() === DEFAULT_ADMIN_EMAIL.toLowerCase()
+      ) {
+        continue;
+      }
       statements.push(
         db
           .prepare(

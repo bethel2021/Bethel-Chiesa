@@ -10,19 +10,10 @@ import { ChevronLeft, ChevronRight, Images, X } from 'lucide-react';
 import { usePublicChurchData } from '../context/ChurchDataContext';
 import {
   MINISTRY_CATEGORY_LABELS,
-  MINISTRY_CATEGORY_OPTIONS,
-  type MinistryRosterCategory,
   type MinistryRosterItem,
 } from '../data/churchData';
 import { filterSafeImageSrc } from '../utils/urlSafety';
 import { SafeImage } from './SafeImage';
-
-type MomentFilter = 'all' | MinistryRosterCategory;
-
-const MOMENT_TABS: { id: MomentFilter; label: string }[] = [
-  { id: 'all', label: '全部专题相册' },
-  ...MINISTRY_CATEGORY_OPTIONS,
-];
 
 const INITIAL_VISIBLE_ALBUMS = 7;
 
@@ -202,7 +193,6 @@ function AlbumCoverCollage({ title, photos, variant, onOpenAt }: AlbumCollagePro
 
 export function MinistryRosterSection() {
   const { weekdayMinistries, ministryRoster } = usePublicChurchData();
-  const [activeTab, setActiveTab] = useState<MomentFilter>('all');
   const [showAllAlbums, setShowAllAlbums] = useState(false);
 
   const [lightboxState, setLightboxState] = useState<{
@@ -218,18 +208,10 @@ export function MinistryRosterSection() {
     [ministryRoster]
   );
 
-  const filteredMoments = useMemo(
-    () =>
-      activeTab === 'all'
-        ? sortedMoments
-        : sortedMoments.filter((m) => m.category === activeTab),
-    [activeTab, sortedMoments]
-  );
-
   const visibleMoments = useMemo(
     () =>
-      showAllAlbums ? filteredMoments : filteredMoments.slice(0, INITIAL_VISIBLE_ALBUMS),
-    [filteredMoments, showAllAlbums]
+      showAllAlbums ? sortedMoments : sortedMoments.slice(0, INITIAL_VISIBLE_ALBUMS),
+    [sortedMoments, showAllAlbums]
   );
 
   const openLightbox = useCallback((album: MinistryRosterItem, startIndex = 0) => {
@@ -353,47 +335,17 @@ export function MinistryRosterSection() {
                 教会事工精彩瞬间
               </h2>
             </div>
-            {filteredMoments.length > 0 && (
+            {sortedMoments.length > 0 && (
               <p className="text-xs text-[var(--theme-ink-subtle)] tabular-nums">
-                共收录 {filteredMoments.length} 个活动专题相册 · 点击封面可翻页浏览大图
+                共收录 {sortedMoments.length} 个活动专题相册 · 点击封面可翻页浏览大图
               </p>
             )}
-          </div>
-
-          {/* Interactive Category Filter Controls */}
-          <div
-            role="tablist"
-            aria-label="事工精彩瞬间分类"
-            className="flex flex-wrap items-center gap-2 mb-9"
-          >
-            {MOMENT_TABS.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    setShowAllAlbums(false);
-                  }}
-                  className={`min-h-[40px] px-4 py-2 text-xs font-medium rounded-full transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-accent)] ${
-                    active
-                      ? 'bg-[var(--theme-accent)] text-white shadow-xs'
-                      : 'bg-[var(--theme-bg)] text-[var(--theme-ink-muted)] border border-[var(--theme-border)] hover:border-[var(--theme-accent)] hover:text-[var(--theme-ink)]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
           </div>
 
           {/* Staggered Editorial Album Grid */}
           {visibleMoments.length === 0 ? (
             <div className="text-center py-12 bg-[var(--theme-bg)] border border-[var(--theme-border)] rounded-xl text-sm text-[var(--theme-ink-subtle)]">
-              当前分类暂无活动专题相册，请在后台管理中添加。
+              暂无活动专题相册，请在后台管理中添加。
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-7">
@@ -526,14 +478,14 @@ export function MinistryRosterSection() {
           )}
 
           {/* Load More Albums Toggle */}
-          {filteredMoments.length > INITIAL_VISIBLE_ALBUMS && !showAllAlbums && (
+          {sortedMoments.length > INITIAL_VISIBLE_ALBUMS && !showAllAlbums && (
             <div className="mt-10 text-center">
               <button
                 type="button"
                 onClick={() => setShowAllAlbums(true)}
                 className="inline-flex items-center justify-center min-h-[44px] px-6 py-2.5 text-xs font-medium text-[var(--theme-ink)] bg-[var(--theme-bg)] border border-[var(--theme-border)] hover:border-[var(--theme-accent)] hover:text-[var(--theme-accent)] rounded-full transition-colors cursor-pointer"
               >
-                展开更多活动相册（剩余 {filteredMoments.length - INITIAL_VISIBLE_ALBUMS} 个）
+                展开更多活动相册（剩余 {sortedMoments.length - INITIAL_VISIBLE_ALBUMS} 个）
               </button>
             </div>
           )}

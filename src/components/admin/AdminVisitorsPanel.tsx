@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Mail, Plus, RefreshCw, Send } from 'lucide-react';
+import { Mail, Plus, RefreshCw, Send, ShieldCheck } from 'lucide-react';
 import {
   useChurchAdminActions,
   useChurchAuth,
 } from '../../context/ChurchDataContext';
-import { FIELD_LIMITS } from '../../data/cacheConfig';
+import { BOOTSTRAPPED_ADMIN_EMAIL, FIELD_LIMITS } from '../../data/cacheConfig';
 import type { VisitorRequestItem } from '../../data/churchData';
 import {
   AdminPanelHeader,
@@ -505,85 +505,102 @@ export function AdminVisitorsPanel() {
               <div className="py-4 text-xs text-[#78716C] border-t border-[#EFEAE0]">
                 正在读取授权同工名录…
               </div>
-            ) : adminUsers.length > 0 ? (
-              <div className="divide-y divide-[#EFEAE0] border-t border-[#EFEAE0]">
-                {adminUsers.map((adm) => {
-                  const hasStatsAccess = adm.canViewVisitorStats === true;
-                  return (
-                    <div
-                      key={adm.uid}
-                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="font-semibold text-[#1C1917]">{adm.displayName}</span>
-                        <span className="text-[#78716C]">·</span>
-                        <span className="text-[#57534E]">{adm.email}</span>
-                        <span className="text-[#78716C]">·</span>
-                        <span className="font-mono text-[#78716C]">UID: {adm.uid}</span>
-                        <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium ${
-                            hasStatsAccess
-                              ? 'bg-[#EEF2EC] text-[#14532D]'
-                              : 'bg-[#FAF8F4] text-[#78716C] border border-[#E5DFD3]'
-                          }`}
-                        >
-                          {hasStatsAccess ? '可查看访客统计' : '无访客统计权限'}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3 self-start sm:self-auto shrink-0">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            setStatusMsg(null);
-                            try {
-                              await updateAdminVisitorStatsPermission(adm.uid, !hasStatsAccess);
-                              setStatusMsg({
-                                type: 'success',
-                                message: !hasStatsAccess
-                                  ? `已为「${adm.displayName}」开通访客统计查看权限。`
-                                  : `已收回「${adm.displayName}」的访客统计查看权限。`,
-                              });
-                            } catch (err) {
-                              setStatusMsg({
-                                type: 'error',
-                                message: getFriendlyAdminError(
-                                  err,
-                                  '更新访客统计查看权限失败，请重试。'
-                                ),
-                              });
-                            }
-                          }}
-                          className="text-[#1E3A5F] hover:underline cursor-pointer"
-                        >
-                          {hasStatsAccess ? '收回访客统计权限' : '授权查看访客统计'}
-                        </button>
-                        <ConfirmDeleteButton
-                          label="撤销权限"
-                          confirmLabel="确认撤销"
-                          showIcon={false}
-                          className="text-[#9A3412] hover:underline cursor-pointer"
-                          onConfirm={async () => {
-                            setStatusMsg(null);
-                            try {
-                              await removeAdminUser(adm.uid);
-                              setStatusMsg({
-                                type: 'success',
-                                message: `已撤销「${adm.displayName}」的后台管理权限。`,
-                              });
-                            } catch (err) {
-                              setStatusMsg({
-                                type: 'error',
-                                message: getFriendlyAdminError(err, '撤销管理员权限失败，请重试。'),
-                              });
-                            }
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+            ) : adminUsers.length === 0 ? (
+              <div className="flex items-start gap-2.5 p-4 bg-[#EEF2EC]/70 border border-[#D4E2CE] rounded-md text-xs text-[#14532D]">
+                <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-semibold">
+                    当前管理账号唯一性校验：已确认仅主管理员（{BOOTSTRAPPED_ADMIN_EMAIL}）拥有权限
+                  </p>
+                  <p className="text-[#2F5233]">
+                    当前数据库授权名录中无任何其他同工管理员账号，且所有后台写操作均需经 Google 邮箱已验证的登录凭证校验。
+                  </p>
+                </div>
               </div>
-            ) : null}
+            ) : (
+              <div className="space-y-2 border-t border-[#EFEAE0] pt-4">
+                <p className="text-xs font-medium text-[#57534E]">
+                  当前除主管理员（{BOOTSTRAPPED_ADMIN_EMAIL}）外，共有 {adminUsers.length} 位已授权同工管理员：
+                </p>
+                <div className="divide-y divide-[#EFEAE0]">
+                  {adminUsers.map((adm) => {
+                    const hasStatsAccess = adm.canViewVisitorStats === true;
+                    return (
+                      <div
+                        key={adm.uid}
+                        className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-semibold text-[#1C1917]">{adm.displayName}</span>
+                          <span className="text-[#78716C]">·</span>
+                          <span className="text-[#57534E]">{adm.email}</span>
+                          <span className="text-[#78716C]">·</span>
+                          <span className="font-mono text-[#78716C]">UID: {adm.uid}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                              hasStatsAccess
+                                ? 'bg-[#EEF2EC] text-[#14532D]'
+                                : 'bg-[#FAF8F4] text-[#78716C] border border-[#E5DFD3]'
+                            }`}
+                          >
+                            {hasStatsAccess ? '可查看访客统计' : '无访客统计权限'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3 self-start sm:self-auto shrink-0">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setStatusMsg(null);
+                              try {
+                                await updateAdminVisitorStatsPermission(adm.uid, !hasStatsAccess);
+                                setStatusMsg({
+                                  type: 'success',
+                                  message: !hasStatsAccess
+                                    ? `已为「${adm.displayName}」开通访客统计查看权限。`
+                                    : `已收回「${adm.displayName}」的访客统计查看权限。`,
+                                });
+                              } catch (err) {
+                                setStatusMsg({
+                                  type: 'error',
+                                  message: getFriendlyAdminError(
+                                    err,
+                                    '更新访客统计查看权限失败，请重试。'
+                                  ),
+                                });
+                              }
+                            }}
+                            className="text-[#1E3A5F] hover:underline cursor-pointer"
+                          >
+                            {hasStatsAccess ? '收回访客统计权限' : '授权查看访客统计'}
+                          </button>
+                          <ConfirmDeleteButton
+                            label="撤销权限"
+                            confirmLabel="确认撤销"
+                            showIcon={false}
+                            className="text-[#9A3412] hover:underline cursor-pointer"
+                            onConfirm={async () => {
+                              setStatusMsg(null);
+                              try {
+                                await removeAdminUser(adm.uid);
+                                setStatusMsg({
+                                  type: 'success',
+                                  message: `已撤销「${adm.displayName}」的后台管理权限。`,
+                                });
+                              } catch (err) {
+                                setStatusMsg({
+                                  type: 'error',
+                                  message: getFriendlyAdminError(err, '撤销管理员权限失败，请重试。'),
+                                });
+                              }
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>

@@ -889,12 +889,12 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
       let latestAdmins = adminUsers;
       if (isMainAdmin && !adminUsersLoadedRef.current) {
         try {
-          const usersRes = await adminFetch<{ users?: AdminUserItem[] }>('/api/admin/users', {
+          const usersRes = await adminFetch<{ admins?: AdminUserItem[] }>('/api/admin/users', {
             cache: 'no-store',
           });
-          if (Array.isArray(usersRes.users)) {
-            latestAdmins = usersRes.users;
-            setAdminUsers(usersRes.users);
+          if (Array.isArray(usersRes.admins)) {
+            latestAdmins = usersRes.admins;
+            setAdminUsers(usersRes.admins);
             adminUsersLoadedRef.current = true;
           }
         } catch {
