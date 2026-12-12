@@ -196,7 +196,7 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
       setSyncStatus({
         type: 'success',
         message: supportsRemotePull
-          ? '已将当前内容写入本地预览数据库并更新本地快照（仅在当前预览容器生效，不会修改线上 bethel-chiesa.pages.dev）。'
+          ? '已写入本地数据库并更新部署同步包（public/seed-data），推送部署到线上后会自动同步更新 Cloudflare D1 与线上网站。'
           : '已将当前内容写入 Cloudflare D1 数据库并更新访客端公开快照，访客刷新即可看到最新内容。',
       });
     } catch (err) {
@@ -653,16 +653,16 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
               <div className="bg-white border border-[#E5DFD3] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-[#1C1917] tabular-nums">
-                    {supportsRemotePull ? '本地预览数据库快照：' : 'Cloudflare D1 公开快照：'}
+                    {supportsRemotePull ? '本地预览与部署同步包：' : 'Cloudflare D1 公开快照：'}
                     <span className={hasPublicBundle ? 'text-[#14532D]' : 'text-[#9A3412]'}>
-                      {hasPublicBundle ? '已同步' : '待生成'}
+                      {hasPublicBundle ? '已就绪' : '待生成'}
                     </span>
                     <span className="text-[#A8A29E] mx-2">·</span>
                     <span className="text-[#57534E]">最近同步：{formattedSyncTime}</span>
                   </p>
                   <p className="text-xs text-[#57534E]">
                     {supportsRemotePull
-                      ? '当前处于本地预览模式：后台修改与“同步”仅写入预览容器本地库，不会影响线上网站（bethel-chiesa.pages.dev）。如需让线上访客看到新内容，请在部署后登录线上后台进行修改并同步。'
+                      ? '本地后台保存修改时会自动导出同步快照与媒体文件到部署包；推送并部署到 Cloudflare Pages 后，线上网站与 D1 数据库将自动同步为当前修改内容。'
                       : '已启用 D1 单接口快照 + 自动版本校验与边缘节点缓存分发，后台更新后访客刷新页面即可自动获取最新内容。'}
                   </p>
                   {backupProgress && (
@@ -691,7 +691,7 @@ export function AdminDashboard({ onBackToSite }: { onBackToSite: () => void }) {
                     {syncing
                       ? '正在同步…'
                       : supportsRemotePull
-                      ? '同步修改内容到本地库'
+                      ? '保存并更新部署同步包'
                       : '同步修改内容到 D1'}
                   </button>
                 </div>

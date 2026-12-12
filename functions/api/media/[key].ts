@@ -8,9 +8,9 @@ import {
   getWorkersDefaultCache,
   type PagesContext,
 } from '../_cfContext';
-import { handleGetMedia } from '../_core';
-
-const SAFE_MEDIA_KEY_REGEX = /^[a-zA-Z0-9_-]{4,120}\.(webp|jpg|jpeg|png)$/;
+import { handleGetMedia, SAFE_MEDIA_KEY_REGEX } from '../_core';
+import { createD1MediaStore } from '../_db';
+import { fetchSeedMediaAsset } from '../_seedSync';
 
 export async function onRequestGet(
   context: PagesContext<{ key?: string }>
@@ -59,7 +59,27 @@ export async function onRequestGet(
   const dbRes = await getCloudflareDb(context.env);
   if (dbRes.ok === false) return dbRes.response;
 
-  const response = await handleGetMedia(dbRes.db, key, ifNoneMatch);
+  let response = await handleGetMedia(dbRes.db, key, ifNoneMatch);
+  if (response.status === 404) {
+    const asset = await fetchSeedMediaAsset(context.env, key);
+    if (asset) {
+      try {
+        await createD1MediaStore(dbRes.db).put(key, asset.bytes, asset.mime);
+      } catch {
+        // Serve asset even if D1 backfill hit a transient error
+      }
+      response = new Response(asset.bytes as unknown as BodyInit, {
+        status: 200,
+        headers: {
+          'content-type': asset.mime,
+          'content-length': String(asset.bytes.byteLength),
+          'cache-control': 'public, max-age=31536000, immutable',
+          'x-content-type-options': 'nosniff',
+          etag: expectedEtag,
+        },
+      });
+    }
+  }
 
   if (edgeCache && cacheRequest && response.status === 200) {
     const putPromise = edgeCache.put(cacheRequest, response.clone()).catch(() => undefined);

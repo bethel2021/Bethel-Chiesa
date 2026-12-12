@@ -24,7 +24,7 @@ const VALID_COLLECTIONS = new Set([
 ]);
 
 const D1_MEDIA_URL_REGEX = /^\/api\/media\/([a-zA-Z0-9_-]{4,120}\.(webp|jpg|jpeg|png))$/;
-const SAFE_MEDIA_KEY_REGEX = /^[a-zA-Z0-9_-]{4,120}\.(webp|jpg|jpeg|png)$/;
+export const SAFE_MEDIA_KEY_REGEX = /^[a-zA-Z0-9_-]{4,120}\.(webp|jpg|jpeg|png)$/;
 const SAFE_IMAGE_SRC_REGEX =
   /^(https?:\/\/.+|\/(?!\/).*|media:\/\/[a-zA-Z0-9_-]+\/[1-9][0-9]?|data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$/;
 
@@ -106,6 +106,49 @@ export function extractD1MediaKey(url: unknown): string | null {
   if (typeof url !== 'string') return null;
   const match = url.trim().match(D1_MEDIA_URL_REGEX);
   return match ? match[1] : null;
+}
+
+export function collectD1MediaKeysFromBundle(bundle: Record<string, unknown>): string[] {
+  const keys = new Set<string>();
+  const addRef = (val: unknown) => {
+    const key = extractD1MediaKey(val);
+    if (key) keys.add(key);
+  };
+
+  const info =
+    bundle.churchInfo && typeof bundle.churchInfo === 'object'
+      ? (bundle.churchInfo as Record<string, unknown>)
+      : null;
+  if (info) {
+    addRef(info.heroImage);
+    addRef(info.fellowshipImage);
+    addRef(info.churchTeamImage);
+  }
+
+  if (Array.isArray(bundle.coworkers)) {
+    for (const cw of bundle.coworkers) {
+      if (cw && typeof cw === 'object') addRef((cw as Record<string, unknown>).image);
+    }
+  }
+
+  if (Array.isArray(bundle.ministryRoster)) {
+    for (const mr of bundle.ministryRoster) {
+      if (!mr || typeof mr !== 'object') continue;
+      const obj = mr as Record<string, unknown>;
+      addRef(obj.image);
+      if (Array.isArray(obj.galleryImages)) {
+        for (const g of obj.galleryImages) addRef(g);
+      }
+    }
+  }
+
+  if (Array.isArray(bundle.announcements)) {
+    for (const ann of bundle.announcements) {
+      if (ann && typeof ann === 'object') addRef((ann as Record<string, unknown>).image);
+    }
+  }
+
+  return Array.from(keys).slice(0, 200);
 }
 
 export function detectValidImageMime(

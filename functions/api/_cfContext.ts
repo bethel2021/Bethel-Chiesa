@@ -10,6 +10,9 @@ import {
 
 export interface CloudflarePagesEnv {
   DB?: D1DatabaseLike;
+  ASSETS?: {
+    fetch(input: Request | string): Promise<Response>;
+  };
   RESEND_API_KEY?: string;
   VISITOR_NOTIFY_TO?: string;
   VISITOR_NOTIFY_FROM?: string;

@@ -6,16 +6,33 @@ import {
 import {
   getCloudflareDb,
   getWorkersDefaultCache,
+  purgePublicBundleEdgeCache,
   type PagesContext,
 } from './_cfContext';
 import { handleGetPublicBundle } from './_core';
+import {
+  ensureSeedSyncedFromAssets,
+  isSeedSyncCheckedInIsolate,
+} from './_seedSync';
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const edgeCache = getWorkersDefaultCache();
   let cacheRequest: Request | null = null;
   const ifNoneMatch = context.request.headers.get('if-none-match');
 
-  if (edgeCache) {
+  let preloadedDb: Awaited<ReturnType<typeof getCloudflareDb>> | null = null;
+  let appliedNewSeed = false;
+
+  if (!isSeedSyncCheckedInIsolate()) {
+    preloadedDb = await getCloudflareDb(context.env);
+    if (preloadedDb.ok === false) return preloadedDb.response;
+    appliedNewSeed = await ensureSeedSyncedFromAssets(context.env, preloadedDb.db);
+    if (appliedNewSeed) {
+      purgePublicBundleEdgeCache(context.request, context.waitUntil);
+    }
+  }
+
+  if (edgeCache && !appliedNewSeed) {
     try {
       const canonicalUrl = new URL(context.request.url);
       canonicalUrl.search = '';
@@ -37,6 +54,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     } catch {
       cacheRequest = null;
     }
+  } else if (edgeCache) {
+    try {
+      const canonicalUrl = new URL(context.request.url);
+      canonicalUrl.search = '';
+      cacheRequest = new Request(canonicalUrl.toString(), { method: 'GET' });
+    } catch {
+      cacheRequest = null;
+    }
   }
 
   const ip = extractClientIp(context.request.headers);
@@ -45,7 +70,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     return rateLimitExceededResponse(limit.retryAfterSeconds);
   }
 
-  const dbRes = await getCloudflareDb(context.env);
+  const dbRes = preloadedDb ?? (await getCloudflareDb(context.env));
   if (dbRes.ok === false) return dbRes.response;
 
   const response = await handleGetPublicBundle(dbRes.db, ifNoneMatch);

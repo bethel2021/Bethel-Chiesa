@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -8,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { requireAdminAccess, resolveAdminAccess } from './functions/api/_auth.ts';
 import {
+  collectD1MediaKeysFromBundle,
   detectValidImageMime,
-  extractD1MediaKey,
   handleCreateVisitorRequest,
   handleDeleteAdmin,
   handleDeleteCollectionItem,
@@ -28,6 +29,7 @@ import {
   handleUpsertAdmin,
   handleUpsertCollectionItem,
   rebuildPublicSnapshot,
+  SAFE_MEDIA_KEY_REGEX,
 } from './functions/api/_core.ts';
 import {
   createD1MediaStore,
@@ -165,47 +167,126 @@ async function validateSafeRemoteSiteOrigin(rawUrl: string): Promise<string> {
   return parsed.origin;
 }
 
-function collectBundleMediaKeys(bundle: Record<string, unknown>): string[] {
-  const keys = new Set<string>();
-  const addRef = (val: unknown) => {
-    const key = extractD1MediaKey(val);
-    if (key) keys.add(key);
-  };
+const SEED_DATA_DIR = path.resolve(__dirname, 'public', 'seed-data');
+const SEED_MEDIA_DIR = path.join(SEED_DATA_DIR, 'media');
+const SEED_MANIFEST_PATH = path.join(SEED_DATA_DIR, 'bundle.json');
 
-  const info =
-    bundle.churchInfo && typeof bundle.churchInfo === 'object'
-      ? (bundle.churchInfo as Record<string, unknown>)
-      : null;
-  if (info) {
-    addRef(info.heroImage);
-    addRef(info.fellowshipImage);
-    addRef(info.churchTeamImage);
-  }
+function computeBundleSeedId(bundle: Record<string, unknown>): string {
+  const { version: _ignoredVersion, ...stableContent } = bundle;
+  const hash = crypto
+    .createHash('sha256')
+    .update(JSON.stringify(stableContent))
+    .digest('hex')
+    .slice(0, 16);
+  return `seed-${hash}`;
+}
 
-  if (Array.isArray(bundle.coworkers)) {
-    for (const cw of bundle.coworkers) {
-      if (cw && typeof cw === 'object') addRef((cw as Record<string, unknown>).image);
+async function importLocalSeedDataIfNeeded(db: SqlDb): Promise<void> {
+  try {
+    const existing = await db
+      .prepare('SELECT id FROM public_snapshot WHERE id = ? LIMIT 1')
+      .bind('public_bundle')
+      .first<{ id: string }>();
+    if (existing) return;
+
+    if (!fs.existsSync(SEED_MANIFEST_PATH)) return;
+    const raw = fs.readFileSync(SEED_MANIFEST_PATH, 'utf8');
+    const manifest = JSON.parse(raw) as {
+      seedId?: string;
+      bundle?: Record<string, unknown>;
+    };
+    if (!manifest?.bundle || typeof manifest.bundle !== 'object' || Array.isArray(manifest.bundle)) {
+      return;
     }
-  }
 
-  if (Array.isArray(bundle.ministryRoster)) {
-    for (const mr of bundle.ministryRoster) {
-      if (!mr || typeof mr !== 'object') continue;
-      const obj = mr as Record<string, unknown>;
-      addRef(obj.image);
-      if (Array.isArray(obj.galleryImages)) {
-        for (const g of obj.galleryImages) addRef(g);
+    const mediaStore = createD1MediaStore(db);
+    const mediaKeys = collectD1MediaKeysFromBundle(manifest.bundle);
+    for (const key of mediaKeys) {
+      if (!SAFE_MEDIA_KEY_REGEX.test(key)) continue;
+      const mediaPath = path.join(SEED_MEDIA_DIR, key);
+      if (!fs.existsSync(mediaPath)) continue;
+      const bytes = new Uint8Array(fs.readFileSync(mediaPath));
+      const detected = detectValidImageMime(bytes, '');
+      if (detected) {
+        await mediaStore.put(key, bytes, detected.mime);
       }
     }
-  }
 
-  if (Array.isArray(bundle.announcements)) {
-    for (const ann of bundle.announcements) {
-      if (ann && typeof ann === 'object') addRef((ann as Record<string, unknown>).image);
+    await handleSyncAll(db, manifest.bundle);
+    if (typeof manifest.seedId === 'string' && manifest.seedId) {
+      await db
+        .prepare('INSERT OR IGNORE INTO app_migrations (id, applied_at) VALUES (?, ?)')
+        .bind(`seed_applied:${manifest.seedId}`, new Date().toISOString())
+        .run();
     }
+    console.log('[SeedSync] Imported local seed-data snapshot into preview SQLite on startup.');
+  } catch (err) {
+    console.log('[SeedSync] Skipped startup seed import:', err instanceof Error ? err.message : err);
   }
+}
 
-  return Array.from(keys).slice(0, 200);
+async function exportLocalSeedData(db: SqlDb): Promise<void> {
+  try {
+    const snap = await db
+      .prepare('SELECT bundle_json, version, updated_at FROM public_snapshot WHERE id = ? LIMIT 1')
+      .bind('public_bundle')
+      .first<{ bundle_json: string; version: number; updated_at: string }>();
+    if (!snap?.bundle_json) return;
+
+    const bundle = JSON.parse(snap.bundle_json) as Record<string, unknown>;
+    const seedId = computeBundleSeedId(bundle);
+    const mediaKeys = collectD1MediaKeysFromBundle(bundle);
+    const referencedSet = new Set(mediaKeys);
+
+    let existingSeedId = '';
+    if (fs.existsSync(SEED_MANIFEST_PATH)) {
+      try {
+        const prev = JSON.parse(fs.readFileSync(SEED_MANIFEST_PATH, 'utf8')) as { seedId?: string };
+        existingSeedId = typeof prev?.seedId === 'string' ? prev.seedId : '';
+      } catch {
+        existingSeedId = '';
+      }
+    }
+
+    const allMediaFilesPresent = mediaKeys.every((key) =>
+      SAFE_MEDIA_KEY_REGEX.test(key) ? fs.existsSync(path.join(SEED_MEDIA_DIR, key)) : true
+    );
+    if (existingSeedId === seedId && allMediaFilesPresent) {
+      return;
+    }
+
+    fs.mkdirSync(SEED_MEDIA_DIR, { recursive: true });
+
+    const mediaStore = createD1MediaStore(db);
+    for (const key of mediaKeys) {
+      if (!SAFE_MEDIA_KEY_REGEX.test(key)) continue;
+      const destPath = path.join(SEED_MEDIA_DIR, key);
+      const obj = await mediaStore.get(key);
+      if (!obj) continue;
+      if (fs.existsSync(destPath)) {
+        const stat = fs.statSync(destPath);
+        if (stat.size === obj.bytes.byteLength) continue;
+      }
+      fs.writeFileSync(destPath, obj.bytes);
+    }
+
+    // Remove stale media files no longer referenced by the snapshot
+    for (const entry of fs.readdirSync(SEED_MEDIA_DIR)) {
+      if (!referencedSet.has(entry)) {
+        fs.rmSync(path.join(SEED_MEDIA_DIR, entry), { force: true });
+      }
+    }
+
+    const manifestPayload = {
+      seedId,
+      version: Number(snap.version),
+      exportedAt: snap.updated_at || new Date().toISOString(),
+      bundle,
+    };
+    fs.writeFileSync(SEED_MANIFEST_PATH, JSON.stringify(manifestPayload, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[SeedExport] Failed to export public/seed-data:', err instanceof Error ? err.message : err);
+  }
 }
 
 async function autoPullFromLiveSiteIfNeeded(db: SqlDb): Promise<void> {
@@ -238,7 +319,7 @@ async function autoPullFromLiveSiteIfNeeded(db: SqlDb): Promise<void> {
     }
     const remoteBundle = payload.bundle;
     const mediaStore = createD1MediaStore(db);
-    const mediaKeys = collectBundleMediaKeys(remoteBundle);
+    const mediaKeys = collectD1MediaKeysFromBundle(remoteBundle);
     for (const key of mediaKeys) {
       try {
         const mediaRes = await fetch(`${origin}/api/media/${encodeURIComponent(key)}`, {
@@ -353,8 +434,10 @@ async function startServer(): Promise<void> {
   const db = wrapNodeSqlite(sqliteRaw);
   await ensureSchema(db, sqliteRaw);
 
-  // Automatically pull live data from https://bethel-chiesa.pages.dev on startup if local DB is empty
+  // Load repo seed snapshot first if local SQLite is empty, otherwise pull from live site if still empty, then ensure seed-data matches local SQLite
+  await importLocalSeedDataIfNeeded(db);
   await autoPullFromLiveSiteIfNeeded(db);
+  await exportLocalSeedData(db);
 
   const app = express();
   app.set('trust proxy', true);
@@ -638,7 +721,11 @@ async function startServer(): Promise<void> {
       res.status(400).json({ ok: false, error: '请求格式无效。' });
       return;
     }
-    await sendWebResponse(res, await handleSyncAll(db, body));
+    const webRes = await handleSyncAll(db, body);
+    if (webRes.ok) {
+      await exportLocalSeedData(db);
+    }
+    await sendWebResponse(res, webRes);
   });
 
   app.post('/api/admin/publish-bundle', jsonBodyParser, async (req: Request, res: Response) => {
@@ -649,6 +736,7 @@ async function startServer(): Promise<void> {
       res.status(400).json({ ok: false, error: 'D1 中尚无基础教会信息，请先点击同步内容到云端。' });
       return;
     }
+    await exportLocalSeedData(db);
     res.json({ ok: true, ...rebuilt });
   });
 
@@ -730,7 +818,7 @@ async function startServer(): Promise<void> {
     }
 
     const mediaStore = createD1MediaStore(db);
-    const mediaKeys = collectBundleMediaKeys(remoteBundle);
+    const mediaKeys = collectD1MediaKeysFromBundle(remoteBundle);
     let pulledImages = 0;
     let skippedImages = 0;
 
@@ -769,6 +857,7 @@ async function startServer(): Promise<void> {
       await sendWebResponse(res, syncRes);
       return;
     }
+    await exportLocalSeedData(db);
     const syncPayload = (await syncRes.json()) as Record<string, unknown>;
     res.json({
       ...syncPayload,
@@ -785,7 +874,11 @@ async function startServer(): Promise<void> {
       res.status(400).json({ ok: false, error: '请求格式无效。' });
       return;
     }
-    await sendWebResponse(res, await handleSaveChurchInfo(db, body));
+    const webRes = await handleSaveChurchInfo(db, body);
+    if (webRes.ok) {
+      await exportLocalSeedData(db);
+    }
+    await sendWebResponse(res, webRes);
   });
 
   app.put('/api/admin/collection/:name', jsonBodyParser, async (req: Request, res: Response) => {
@@ -797,7 +890,11 @@ async function startServer(): Promise<void> {
       return;
     }
     const name = typeof req.params.name === 'string' ? req.params.name : '';
-    await sendWebResponse(res, await handleUpsertCollectionItem(db, name, body));
+    const webRes = await handleUpsertCollectionItem(db, name, body);
+    if (webRes.ok) {
+      await exportLocalSeedData(db);
+    }
+    await sendWebResponse(res, webRes);
   });
 
   app.delete('/api/admin/collection/:name/:id', async (req: Request, res: Response) => {
@@ -805,7 +902,11 @@ async function startServer(): Promise<void> {
     if (!access) return;
     const name = typeof req.params.name === 'string' ? req.params.name : '';
     const id = typeof req.params.id === 'string' ? req.params.id : '';
-    await sendWebResponse(res, await handleDeleteCollectionItem(db, name, id));
+    const webRes = await handleDeleteCollectionItem(db, name, id);
+    if (webRes.ok) {
+      await exportLocalSeedData(db);
+    }
+    await sendWebResponse(res, webRes);
   });
 
   app.patch('/api/admin/visitor-requests/:id', smallJsonParser, async (req: Request, res: Response) => {
