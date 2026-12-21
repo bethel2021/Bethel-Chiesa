@@ -8,10 +8,7 @@ import {
 } from 'react';
 import { ChevronLeft, ChevronRight, Images, X } from 'lucide-react';
 import { usePublicChurchData } from '../context/ChurchDataContext';
-import {
-  MINISTRY_CATEGORY_LABELS,
-  type MinistryRosterItem,
-} from '../data/churchData';
+import { type MinistryRosterItem } from '../data/churchData';
 import { filterSafeImageSrc } from '../utils/urlSafety';
 import { SafeImage } from './SafeImage';
 
@@ -352,12 +349,7 @@ export function MinistryRosterSection() {
               {/* Featured Magazine Lead Spread (when 3+ albums exist) */}
               {leadAlbum && (() => {
                 const leadPhotos = getAlbumPhotos(leadAlbum);
-                const categoryName = MINISTRY_CATEGORY_LABELS[leadAlbum.category] ?? '精彩瞬间';
-                const metaParts = [
-                  categoryName,
-                  leadAlbum.schedule || undefined,
-                  `共 ${leadPhotos.length} 张`,
-                ].filter(Boolean);
+                const metaParts = [leadAlbum.schedule || undefined].filter(Boolean);
 
                 return (
                   <article
@@ -372,12 +364,14 @@ export function MinistryRosterSection() {
                         onOpenAt={(idx) => openLightbox(leadAlbum, idx)}
                       />
                     </div>
-                    <div className="lg:col-span-5 p-6 md:p-8 flex flex-col justify-between">
+                    <div className="lg:col-span-5 p-5 md:p-6 flex flex-col justify-center">
                       <div>
-                        <p className="text-xs tracking-wide text-[var(--theme-ink-subtle)] mb-3 tabular-nums">
-                          {metaParts.join(' · ')}
-                        </p>
-                        <h3 className="font-editorial text-2xl md:text-3xl font-semibold text-[var(--theme-ink)] leading-snug mb-4">
+                        {metaParts.length > 0 && (
+                          <p className="text-xs tracking-wide text-[var(--theme-ink-subtle)] mb-1.5 tabular-nums">
+                            {metaParts.join(' · ')}
+                          </p>
+                        )}
+                        <h3 className="font-editorial text-2xl md:text-3xl font-semibold text-[var(--theme-ink)] leading-snug">
                           <button
                             type="button"
                             onClick={() => openLightbox(leadAlbum, 0)}
@@ -387,22 +381,20 @@ export function MinistryRosterSection() {
                           </button>
                         </h3>
                         {leadAlbum.description && (
-                          <p className="text-sm text-[var(--theme-ink-muted)] leading-relaxed line-clamp-5">
+                          <p className="mt-2 text-sm text-[var(--theme-ink-muted)] leading-relaxed line-clamp-5">
                             {leadAlbum.description}
                           </p>
                         )}
                       </div>
-                      <div className="mt-6 pt-4 border-t border-[var(--theme-border)]/70 flex items-center justify-between">
+                      <div className="mt-3 pt-2.5 border-t border-[var(--theme-border)]/70 flex items-center justify-between">
                         <button
                           type="button"
                           onClick={() => openLightbox(leadAlbum, 0)}
-                          className="inline-flex items-center gap-2 min-h-[40px] text-xs font-medium text-[var(--theme-accent)] hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-accent)]"
+                          className="inline-flex items-center gap-1.5 min-h-[32px] text-xs font-medium text-[var(--theme-accent)] hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-accent)]"
                         >
                           <Images className="w-4 h-4" />
                           <span>
-                            {leadPhotos.length > 1
-                              ? `浏览完整专题相册（${leadPhotos.length} 张）`
-                              : '查看高清大图'}
+                            {leadPhotos.length > 1 ? '浏览完整专题相册' : '查看高清大图'}
                           </span>
                           <span aria-hidden="true">→</span>
                         </button>
@@ -417,12 +409,7 @@ export function MinistryRosterSection() {
                 const span = gridSpans[idx] ?? 4;
                 const colClass = spanToColClass(span);
                 const photos = getAlbumPhotos(moment);
-                const categoryName = MINISTRY_CATEGORY_LABELS[moment.category] ?? '精彩瞬间';
-                const metaParts = [
-                  categoryName,
-                  moment.schedule || undefined,
-                  photos.length > 1 ? `共 ${photos.length} 张` : undefined,
-                ].filter(Boolean);
+                const metaParts = [moment.schedule || undefined].filter(Boolean);
 
                 return (
                   <article
@@ -435,12 +422,14 @@ export function MinistryRosterSection() {
                       variant={span >= 7 ? 'wide' : 'compact'}
                       onOpenAt={(photoIdx) => openLightbox(moment, photoIdx)}
                     />
-                    <div className="p-5 md:p-6 flex-1 flex flex-col justify-between">
+                    <div className="p-5 md:p-6 flex-1 flex flex-col justify-start">
                       <div>
-                        <p className="text-xs tracking-wide text-[var(--theme-ink-subtle)] mb-2 tabular-nums">
-                          {metaParts.join(' · ')}
-                        </p>
-                        <h3 className="font-editorial text-xl font-semibold text-[var(--theme-ink)] leading-snug mb-2">
+                        {metaParts.length > 0 && (
+                          <p className="text-xs tracking-wide text-[var(--theme-ink-subtle)] mb-1.5 tabular-nums">
+                            {metaParts.join(' · ')}
+                          </p>
+                        )}
+                        <h3 className="font-editorial text-xl font-semibold text-[var(--theme-ink)] leading-snug">
                           <button
                             type="button"
                             onClick={() => openLightbox(moment, 0)}
@@ -450,16 +439,16 @@ export function MinistryRosterSection() {
                           </button>
                         </h3>
                         {moment.description && (
-                          <p className="text-xs md:text-sm text-[var(--theme-ink-muted)] line-clamp-3 leading-relaxed">
+                          <p className="mt-2 text-xs md:text-sm text-[var(--theme-ink-muted)] line-clamp-3 leading-relaxed">
                             {moment.description}
                           </p>
                         )}
                       </div>
-                      <div className="mt-4 pt-3 border-t border-[var(--theme-surface-alt)] flex items-center justify-between">
+                      <div className="mt-3 pt-2.5 border-t border-[var(--theme-border)]/70 flex items-center justify-between">
                         <button
                           type="button"
                           onClick={() => openLightbox(moment, 0)}
-                          className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-medium text-[var(--theme-accent)] hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-accent)]"
+                          className="inline-flex items-center gap-1.5 min-h-[32px] text-xs font-medium text-[var(--theme-accent)] hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-accent)]"
                         >
                           <span>{photos.length > 1 ? '打开相册预览' : '查看高清大图'}</span>
                           <span
@@ -507,14 +496,11 @@ export function MinistryRosterSection() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="min-w-0">
-              <p className="text-xs text-white/70 truncate tabular-nums">
-                {[
-                  MINISTRY_CATEGORY_LABELS[lightboxState.album.category] ?? '精彩瞬间',
-                  lightboxState.album.schedule || undefined,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
+              {lightboxState.album.schedule && (
+                <p className="text-xs text-white/70 truncate tabular-nums">
+                  {lightboxState.album.schedule}
+                </p>
+              )}
               <h3
                 id="lightbox-album-title"
                 className="font-editorial text-lg md:text-xl font-semibold text-white truncate"

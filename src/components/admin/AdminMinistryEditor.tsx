@@ -18,9 +18,6 @@ import { FIELD_LIMITS } from '../../data/cacheConfig';
 import { optimizeUploadedImage } from '../../utils/imageOptimizer';
 import { SafeImage } from '../SafeImage';
 import {
-  MINISTRY_CATEGORY_LABELS,
-  MINISTRY_CATEGORY_OPTIONS,
-  type MinistryRosterCategory,
   type MinistryRosterItem,
   type WeekdayMinistry,
 } from '../../data/churchData';
@@ -477,7 +474,6 @@ export function AdminMinistryEditor({ mode }: { mode: 'roster' | 'weekday' }) {
           </div>
         ) : (
           sortedMoments.map((item) => {
-            const totalPhotos = (item.image ? 1 : 0) + (item.galleryImages?.length ?? 0);
             return (
               <div
                 key={item.id}
@@ -494,17 +490,11 @@ export function AdminMinistryEditor({ mode }: { mode: 'roster' | 'weekday' }) {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C]">
                       <span className="font-mono tabular-nums">#{item.sortOrder}</span>
-                      <span className="font-medium text-[#1E3A5F]">
-                        {MINISTRY_CATEGORY_LABELS[item.category] ?? '精彩瞬间'}
-                      </span>
                       {item.schedule && (
                         <span className="font-mono text-[11px] text-[#57534E]">
                           · {item.schedule}
                         </span>
                       )}
-                      <span className="font-mono text-[11px] text-[#78716C] tabular-nums">
-                        · 共 {totalPhotos} 张照片
-                      </span>
                     </div>
                     <h3 className="text-sm font-semibold text-[#1C1917]">{item.title}</h3>
                     {item.description && (
@@ -576,25 +566,20 @@ export function AdminMinistryEditor({ mode }: { mode: 'roster' | 'weekday' }) {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <FieldLabel label="活动分类">
-                <select
-                  value={editingRoster.category}
-                  onChange={(e) =>
-                    setEditingRoster({
-                      ...editingRoster,
-                      category: e.target.value as MinistryRosterCategory,
-                    })
-                  }
-                  className={inputClass}
-                >
-                  {MINISTRY_CATEGORY_OPTIONS.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </FieldLabel>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <div className="sm:col-span-3">
+                <FieldLabel label="活动专题标题 *">
+                  <input
+                    type="text"
+                    required
+                    maxLength={FIELD_LIMITS.ministryRoster.title}
+                    value={editingRoster.title}
+                    onChange={(e) => setEditingRoster({ ...editingRoster, title: e.target.value })}
+                    placeholder="例如：2026 春季洗礼与圣餐主日"
+                    className={inputClass}
+                  />
+                </FieldLabel>
+              </div>
               <FieldLabel label="排序权重">
                 <input
                   type="number"
@@ -611,18 +596,6 @@ export function AdminMinistryEditor({ mode }: { mode: 'roster' | 'weekday' }) {
                 />
               </FieldLabel>
             </div>
-
-            <FieldLabel label="活动专题标题 *">
-              <input
-                type="text"
-                required
-                maxLength={FIELD_LIMITS.ministryRoster.title}
-                value={editingRoster.title}
-                onChange={(e) => setEditingRoster({ ...editingRoster, title: e.target.value })}
-                placeholder="例如：2026 春季洗礼与圣餐主日"
-                className={inputClass}
-              />
-            </FieldLabel>
 
             <FieldLabel label="活动时间 / 地点标签（可选）" hint="例如：2026年4月 · 主日圣殿">
               <input
