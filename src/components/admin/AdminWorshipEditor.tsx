@@ -223,7 +223,6 @@ export function AdminWorshipEditor() {
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-[#57534E]">{step.note}</p>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
@@ -459,16 +458,6 @@ export function AdminWorshipEditor() {
                 }
                 placeholder="可填写宣召经文、圣诗曲目等"
                 className={inputClass}
-              />
-            </FieldLabel>
-            <FieldLabel label="礼仪说明 *">
-              <textarea
-                rows={3}
-                required
-                maxLength={FIELD_LIMITS.liturgyStep.note}
-                value={editingStep.note}
-                onChange={(e) => setEditingStep({ ...editingStep, note: e.target.value })}
-                className={textareaClass}
               />
             </FieldLabel>
             <div className="pt-3 border-t border-[#E5DFD3] flex justify-end gap-3">

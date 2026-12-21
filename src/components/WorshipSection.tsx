@@ -102,21 +102,16 @@ export function WorshipSection() {
             {steps.map((item) => (
               <div
                 key={item.id}
-                className="py-4 grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start"
+                className="py-4 grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center"
               >
-                <div className="sm:col-span-2 font-mono text-sm font-medium text-[var(--theme-accent)] tabular-nums pt-0.5">
+                <div className="sm:col-span-2 font-mono text-sm font-medium text-[var(--theme-accent)] tabular-nums">
                   {item.time}
                 </div>
-                <div className="sm:col-span-10">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-1">
-                    <h4 className="font-medium text-base text-[var(--theme-ink)]">
-                      {item.step}
-                    </h4>
-                    <span className="text-xs text-[var(--theme-ink-subtle)]">{item.leader}</span>
-                  </div>
-                  <p className="text-xs text-[var(--theme-ink-muted)] leading-relaxed">
-                    {item.note}
-                  </p>
+                <div className="sm:col-span-10 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <h4 className="font-medium text-base text-[var(--theme-ink)]">
+                    {item.step}
+                  </h4>
+                  <span className="text-xs text-[var(--theme-ink-subtle)]">{item.leader}</span>
                 </div>
               </div>
             ))}
