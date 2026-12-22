@@ -25,3 +25,15 @@
 
 /api/*
   X-Robots-Tag: noindex, nofollow
+
+/favicon.ico
+  Cache-Control: public, max-age=604800
+
+/favicon.png
+  Cache-Control: public, max-age=604800
+
+/apple-touch-icon.png
+  Cache-Control: public, max-age=604800
+
+/wechat-share.jpg
+  Cache-Control: public, max-age=604800
