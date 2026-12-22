@@ -5,14 +5,6 @@ import type { AnnouncementItem } from '../data/churchData';
 import { ModalDialog } from './ModalDialog';
 import { SafeImage } from './SafeImage';
 
-type CategoryFilter = '全部' | AnnouncementItem['category'];
-
-const CATEGORIES: CategoryFilter[] = [
-  '全部',
-  '特别聚会',
-  '家事注意',
-];
-
 interface AnnouncementsSectionProps {
   selectedAnnouncementId?: string | null;
   onSelectAnnouncement?: (item: AnnouncementItem | null) => void;
@@ -23,7 +15,6 @@ export function AnnouncementsSection({
   onSelectAnnouncement,
 }: AnnouncementsSectionProps = {}) {
   const { announcements, cloudLoading } = usePublicChurchData();
-  const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('全部');
   const [localSelectedId, setLocalSelectedId] = useState<string | null>(null);
 
   const isControlled = typeof onSelectAnnouncement === 'function';
@@ -60,20 +51,11 @@ export function AnnouncementsSection({
     }
   };
 
-  const visibleAnnouncements = useMemo(
-    () =>
-      selectedCategory === '全部'
-        ? announcements
-        : announcements.filter((item) => item.category === selectedCategory),
-    [announcements, selectedCategory]
-  );
-
   const orderedAnnouncements = useMemo(() => {
-    if (selectedCategory !== '全部') return visibleAnnouncements;
-    const featured = visibleAnnouncements.filter((item) => item.isFeatured);
-    const others = visibleAnnouncements.filter((item) => !item.isFeatured);
+    const featured = announcements.filter((item) => item.isFeatured);
+    const others = announcements.filter((item) => !item.isFeatured);
     return [...featured, ...others];
-  }, [selectedCategory, visibleAnnouncements]);
+  }, [announcements]);
 
   const hasAnyImage = useMemo(
     () => orderedAnnouncements.some((item) => Boolean(item.image && item.image.trim())),
@@ -93,15 +75,10 @@ export function AnnouncementsSection({
     return (
       <section id="announcements" className="py-12 md:py-14 border-b border-[var(--theme-border)]">
         <div className="max-w-[1200px] mx-auto px-6">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-7">
+          <div className="mb-7">
             <div className="max-w-2xl">
               <div className="w-32 h-3 bg-[var(--theme-ink)]/10 rounded animate-pulse mb-2" />
               <div className="w-48 h-9 bg-[var(--theme-ink)]/15 rounded animate-pulse" />
-            </div>
-            <div className="flex items-center gap-1.5">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="w-20 h-8 bg-[var(--theme-ink)]/10 rounded-md animate-pulse" />
-              ))}
             </div>
           </div>
 
@@ -133,8 +110,8 @@ export function AnnouncementsSection({
   return (
     <section id="announcements" className="py-12 md:py-14 border-b border-[var(--theme-border)]">
       <div className="max-w-[1200px] mx-auto px-6">
-        {/* Section Header + Category Filter */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-7">
+        {/* Section Header */}
+        <div className="mb-7">
           <div className="max-w-2xl">
             <p className="text-xs tracking-widest text-[var(--theme-ink-subtle)] mb-2">
               06. 近期动态与家事报道
@@ -142,23 +119,6 @@ export function AnnouncementsSection({
             <h2 className="font-editorial text-3xl md:text-4xl font-semibold text-[var(--theme-ink)] tracking-tight">
               最新家事公告
             </h2>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CATEGORIES.map((category) => (
-              <button
-                key={category}
-                type="button"
-                onClick={() => setSelectedCategory(category)}
-                className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent)] ${
-                  selectedCategory === category
-                    ? 'bg-[var(--theme-accent)] text-white'
-                    : 'bg-[var(--theme-surface)] text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
-                }`}
-              >
-                {category}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -193,15 +153,11 @@ export function AnnouncementsSection({
 
                 <div className="p-4 md:p-5 flex-1 flex flex-col justify-between">
                   <div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--theme-ink-subtle)] mb-1">
-                      {item.isFeatured && (
-                        <>
-                          <span className="font-medium text-[var(--theme-gold)]">重点公告</span>
-                          <span aria-hidden="true">·</span>
-                        </>
-                      )}
-                      <span className="text-[var(--theme-accent)] font-medium">{item.category}</span>
-                    </div>
+                    {item.isFeatured && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--theme-ink-subtle)] mb-1">
+                        <span className="font-medium text-[var(--theme-gold)]">重点公告</span>
+                      </div>
+                    )}
 
                     <h3 className="font-editorial text-lg font-semibold text-[var(--theme-ink)] group-hover:text-[var(--theme-accent)] transition-colors leading-snug line-clamp-2">
                       {item.title}
@@ -246,17 +202,11 @@ export function AnnouncementsSection({
         >
           <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--theme-border)]">
             <div>
-              <p className="text-xs text-[var(--theme-ink-subtle)] mb-1.5 flex flex-wrap items-center gap-2">
-                {activeAnnouncement.isFeatured && (
-                  <>
-                    <span className="font-medium text-[var(--theme-gold)]">重点公告</span>
-                    <span aria-hidden="true">·</span>
-                  </>
-                )}
-                <span className="font-medium text-[var(--theme-accent)]">
-                  {activeAnnouncement.category}
-                </span>
-              </p>
+              {activeAnnouncement.isFeatured && (
+                <p className="text-xs text-[var(--theme-ink-subtle)] mb-1.5 flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-[var(--theme-gold)]">重点公告</span>
+                </p>
+              )}
               <h3
                 id="announcement-modal-title"
                 className="font-editorial text-2xl md:text-[1.75rem] font-semibold text-[var(--theme-ink)] leading-snug"
