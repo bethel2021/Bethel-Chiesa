@@ -1,8 +1,20 @@
 import { usePublicChurchData } from '../context/ChurchDataContext';
+import {
+  DEFAULT_CHURCH_TEAM_INTRO,
+  DEFAULT_CHURCH_TEAM_TAGLINE,
+} from '../data/churchData';
 import { SafeImage } from './SafeImage';
 
 export function PastorsSection() {
   const { churchInfo, coworkers, cloudLoading } = usePublicChurchData();
+  const teamTagline =
+    typeof churchInfo.churchTeamTagline === 'string'
+      ? churchInfo.churchTeamTagline.trim()
+      : DEFAULT_CHURCH_TEAM_TAGLINE;
+  const teamIntro =
+    typeof churchInfo.churchTeamIntro === 'string'
+      ? churchInfo.churchTeamIntro.trim()
+      : DEFAULT_CHURCH_TEAM_INTRO;
 
   return (
     <section
@@ -35,14 +47,20 @@ export function PastorsSection() {
                   className="w-full h-full object-cover object-center"
                 />
               </div>
-              <div className="space-y-2.5">
-                <div className="inline-block px-2.5 py-1 bg-[var(--theme-surface-alt)] border border-[var(--theme-border)] rounded text-xs text-[var(--theme-accent)] font-medium">
-                  同心同行 · 广传福音
+              {(teamTagline || teamIntro) && (
+                <div className="space-y-2.5">
+                  {teamTagline && (
+                    <div className="inline-block px-2.5 py-1 bg-[var(--theme-surface-alt)] border border-[var(--theme-border)] rounded text-xs text-[var(--theme-accent)] font-medium">
+                      {teamTagline}
+                    </div>
+                  )}
+                  {teamIntro && (
+                    <p className="text-sm text-[var(--theme-ink-muted)] leading-relaxed whitespace-pre-line">
+                      {teamIntro}
+                    </p>
+                  )}
                 </div>
-                <p className="text-sm text-[var(--theme-ink-muted)] leading-relaxed">
-                  本教会服事同工团队不仅包含牧者、长老与讲台同工，也涵盖主日敬拜小组成员、祷告守望组成员、后勤卫生执勤及各项事工服事人员。众人各按恩赐彼此配搭，在圣道宣讲、敬拜赞美与日常关怀中忠心服事主所托付的群羊。
-                </p>
-              </div>
+              )}
             </div>
 
             {/* Right 5 cols: Unified "讲台同工" Module with unified display style */}

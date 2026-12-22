@@ -220,6 +220,12 @@ function sanitizeChurchInfoPayload(raw: Record<string, unknown>): Record<string,
     heroImage: sanitizeImageRef(raw.heroImage, L.heroImage),
     fellowshipImage: sanitizeImageRef(raw.fellowshipImage, L.fellowshipImage),
     churchTeamImage: sanitizeImageRef(raw.churchTeamImage, L.churchTeamImage),
+    ...(typeof raw.churchTeamTagline === 'string'
+      ? { churchTeamTagline: clampStr(raw.churchTeamTagline, L.churchTeamTagline) }
+      : {}),
+    ...(typeof raw.churchTeamIntro === 'string'
+      ? { churchTeamIntro: clampStr(raw.churchTeamIntro, L.churchTeamIntro) }
+      : {}),
     address: clampStr(raw.address, L.address),
     shortAddress: clampStr(raw.shortAddress, L.shortAddress),
     pastoralPhone: clampStr(raw.pastoralPhone, L.pastoralPhone),

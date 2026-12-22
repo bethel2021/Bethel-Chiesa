@@ -386,6 +386,8 @@ export async function backupD1ToFirestore(params: {
     if (!infoCore.churchTeamImage) {
       delete cleanedInfoCore.churchTeamImage;
     }
+    delete cleanedInfoCore.churchTeamTagline;
+    delete cleanedInfoCore.churchTeamIntro;
     const infoDocPayload = {
       ...cleanedInfoCore,
       updatedAt: sdk.serverTimestamp(),

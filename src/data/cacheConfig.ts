@@ -17,6 +17,8 @@ export const FIELD_LIMITS = {
     heroImage: 480_000,
     fellowshipImage: 240_000,
     churchTeamImage: 300_000,
+    churchTeamTagline: 100,
+    churchTeamIntro: 1000,
     address: 300,
     shortAddress: 100,
     pastoralPhone: 100,

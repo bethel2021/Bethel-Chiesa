@@ -1,11 +1,15 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Pencil, Plus } from 'lucide-react';
 import {
   useChurchAdminActions,
   usePublicChurchData,
 } from '../../context/ChurchDataContext';
 import { FIELD_LIMITS } from '../../data/cacheConfig';
-import { type PulpitCoworker } from '../../data/churchData';
+import {
+  DEFAULT_CHURCH_TEAM_INTRO,
+  DEFAULT_CHURCH_TEAM_TAGLINE,
+  type PulpitCoworker,
+} from '../../data/churchData';
 import { ModalDialog } from '../ModalDialog';
 import { SafeImage } from '../SafeImage';
 import {
@@ -15,6 +19,7 @@ import {
   getFriendlyAdminError,
   inputClass,
   StatusBanner,
+  textareaClass,
 } from './AdminSharedUI';
 import { ImageFieldControl } from './ImageFieldControl';
 
@@ -27,14 +32,58 @@ const EMPTY_COWORKER: PulpitCoworker = {
 };
 
 export function AdminCoworkersEditor() {
-  const { coworkers } = usePublicChurchData();
-  const { saveCoworker, deleteCoworker } = useChurchAdminActions();
+  const { churchInfo, coworkers } = usePublicChurchData();
+  const { saveChurchInfo, saveCoworker, deleteCoworker } = useChurchAdminActions();
   const [status, setStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
   );
 
+  const sourceTeamTagline =
+    typeof churchInfo.churchTeamTagline === 'string'
+      ? churchInfo.churchTeamTagline
+      : DEFAULT_CHURCH_TEAM_TAGLINE;
+  const sourceTeamIntro =
+    typeof churchInfo.churchTeamIntro === 'string'
+      ? churchInfo.churchTeamIntro
+      : DEFAULT_CHURCH_TEAM_INTRO;
+
+  const [teamTagline, setTeamTagline] = useState(sourceTeamTagline);
+  const [teamIntro, setTeamIntro] = useState(sourceTeamIntro);
+  const [savingTeamIntro, setSavingTeamIntro] = useState(false);
+
+  useEffect(() => {
+    setTeamTagline(sourceTeamTagline);
+    setTeamIntro(sourceTeamIntro);
+  }, [sourceTeamTagline, sourceTeamIntro]);
+
+  const isTeamIntroDirty =
+    teamTagline.trim() !== sourceTeamTagline.trim() ||
+    teamIntro.trim() !== sourceTeamIntro.trim();
+
   const [editingCoworker, setEditingCoworker] = useState<PulpitCoworker | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const handleSaveTeamIntro = async (e: FormEvent) => {
+    e.preventDefault();
+    if (savingTeamIntro) return;
+    setSavingTeamIntro(true);
+    setStatus(null);
+    try {
+      await saveChurchInfo({
+        ...churchInfo,
+        churchTeamTagline: teamTagline.trim(),
+        churchTeamIntro: teamIntro.trim(),
+      });
+      setStatus({ type: 'success', message: '同工团队介绍已保存并同步至首页。' });
+    } catch (err) {
+      setStatus({
+        type: 'error',
+        message: getFriendlyAdminError(err, '保存同工团队介绍失败，请稍后重试。'),
+      });
+    } finally {
+      setSavingTeamIntro(false);
+    }
+  };
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -88,6 +137,59 @@ export function AdminCoworkersEditor() {
       />
 
       <StatusBanner status={status} onClear={() => setStatus(null)} />
+
+      {/* Team Introduction Editor */}
+      <form
+        onSubmit={handleSaveTeamIntro}
+        className="bg-white border border-[#E5DFD3] rounded-lg p-5 md:p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EFEAE0]">
+          <div>
+            <h3 className="font-editorial text-lg font-semibold text-[#1C1917]">
+              同工团队介绍内容
+            </h3>
+            <p className="text-xs text-[#78716C] mt-0.5">
+              展示于首页「教会事工团队」合影下方；如需更换团队合影图片，请前往「教会简介与基本信息」。
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            {isTeamIntroDirty && (
+              <span className="text-[11px] font-medium text-[#9A5B13] bg-[#FEF3C7] border border-[#F59E0B]/40 px-2.5 py-1 rounded">
+                有未保存修改
+              </span>
+            )}
+            <button
+              type="submit"
+              disabled={savingTeamIntro}
+              className="px-4 py-2 text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            >
+              {savingTeamIntro ? '保存中…' : '保存团队介绍'}
+            </button>
+          </div>
+        </div>
+
+        <FieldLabel label="团队标语标签（可选）" hint="留空则不显示该标签">
+          <input
+            type="text"
+            maxLength={FIELD_LIMITS.churchInfo.churchTeamTagline}
+            value={teamTagline}
+            onChange={(e) => setTeamTagline(e.target.value)}
+            placeholder="例如：同心同行 · 广传福音"
+            className={inputClass}
+          />
+        </FieldLabel>
+
+        <FieldLabel label="同工团队介绍正文" hint="支持换行分段展示">
+          <textarea
+            rows={4}
+            maxLength={FIELD_LIMITS.churchInfo.churchTeamIntro}
+            value={teamIntro}
+            onChange={(e) => setTeamIntro(e.target.value)}
+            placeholder="请输入教会同工团队介绍内容…"
+            className={textareaClass}
+          />
+        </FieldLabel>
+      </form>
 
       {/* Coworkers List */}
       <div className="bg-white border border-[#E5DFD3] rounded-lg overflow-hidden">

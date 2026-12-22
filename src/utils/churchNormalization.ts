@@ -82,6 +82,12 @@ export function normalizeChurchInfo(raw: Partial<ChurchInfo> | undefined): Churc
     heroImage: filterSafeImageSrc(base.heroImage, ''),
     fellowshipImage: filterSafeImageSrc(base.fellowshipImage, ''),
     churchTeamImage: filterSafeImageSrc(base.churchTeamImage, ''),
+    ...(typeof base.churchTeamTagline === 'string'
+      ? { churchTeamTagline: clampStr(base.churchTeamTagline, L.churchTeamTagline) }
+      : {}),
+    ...(typeof base.churchTeamIntro === 'string'
+      ? { churchTeamIntro: clampStr(base.churchTeamIntro, L.churchTeamIntro) }
+      : {}),
     address: clampStr(base.address, L.address),
     shortAddress: clampStr(base.shortAddress, L.shortAddress),
     pastoralPhone: clampStr(base.pastoralPhone, L.pastoralPhone),
@@ -185,6 +191,12 @@ export function buildChurchInfoFields(info: ChurchInfo): ChurchInfo {
     heroImage: sanitizeImageRef(info.heroImage, L.heroImage),
     fellowshipImage: sanitizeImageRef(info.fellowshipImage, L.fellowshipImage),
     churchTeamImage: sanitizeImageRef(info.churchTeamImage, L.churchTeamImage),
+    ...(typeof info.churchTeamTagline === 'string'
+      ? { churchTeamTagline: clampStr(info.churchTeamTagline, L.churchTeamTagline) }
+      : {}),
+    ...(typeof info.churchTeamIntro === 'string'
+      ? { churchTeamIntro: clampStr(info.churchTeamIntro, L.churchTeamIntro) }
+      : {}),
     address: clampStr(info.address, L.address),
     shortAddress: clampStr(info.shortAddress, L.shortAddress),
     pastoralPhone: clampStr(info.pastoralPhone, L.pastoralPhone),
