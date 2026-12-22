@@ -105,7 +105,7 @@ export function HeroSection({ onSelectAnnouncement }: HeroSectionProps = {}) {
                   onClick={(e) => handleAnchorClick(e, '#worship')}
                   className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-[var(--theme-ink)] bg-white hover:bg-[#FAF8F4] shadow-md rounded-md transition-colors duration-150 whitespace-nowrap shrink-0 [text-shadow:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
-                  <span>了解本周主日崇拜</span>
+                  <span>了解主日崇拜</span>
                   <ArrowDownRight className="w-4 h-4" />
                 </a>
                 <a
