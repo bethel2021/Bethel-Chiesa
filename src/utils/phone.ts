@@ -52,7 +52,8 @@ export function parsePastoralPhoneEntries(raw: string): PastoralPhoneEntry[] {
   const phoneRuns = input.match(/\+?\d[\d\s\-]{4,}\d/g) ?? [];
   if (phoneRuns.length > 1) {
     const spaceSplitParts = input
-      .split(/(?<=\d)\s+(?=[\u4e00-\u9fa5A-Za-z])/)
+      .replace(/(\d)\s+(?=[\u4e00-\u9fa5A-Za-z])/g, '$1\n')
+      .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
     if (spaceSplitParts.length > 1) {
