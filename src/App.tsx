@@ -36,8 +36,8 @@ function BethelChurchApp() {
   useEffect(() => {
     document.title =
       view === 'admin'
-        ? '同工管理后台 · 基督教意大利伯特利华人教会'
-        : '基督教意大利伯特利华人教会';
+        ? '同工管理后台 · 基督教意大利伯特利教会'
+        : '基督教意大利伯特利教会';
   }, [view]);
 
   useEffect(() => {

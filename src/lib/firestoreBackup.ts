@@ -241,12 +241,22 @@ export async function backupD1ToFirestore(params: {
       )
     : '';
 
-  const infoCore = buildChurchInfoFields({
-    ...rawInfo,
-    heroImage: backedHeroImage || rawInfo.heroImage,
-    fellowshipImage: backedFellowshipImage || rawInfo.fellowshipImage,
-    ...(backedTeamImage ? { churchTeamImage: backedTeamImage } : { churchTeamImage: '' }),
-  });
+  const infoCoreBase = buildChurchInfoFields(rawInfo);
+  const infoCore = {
+    ...infoCoreBase,
+    heroImage: clampStr(
+      backedHeroImage || infoCoreBase.heroImage,
+      FIELD_LIMITS.churchInfo.heroImage
+    ),
+    fellowshipImage: clampStr(
+      backedFellowshipImage || infoCoreBase.fellowshipImage,
+      FIELD_LIMITS.churchInfo.fellowshipImage
+    ),
+    churchTeamImage: clampStr(
+      backedTeamImage || infoCoreBase.churchTeamImage,
+      FIELD_LIMITS.churchInfo.churchTeamImage
+    ),
+  };
 
   const normalizedCoworkers = await Promise.all(
     normalizeCoworkers(params.content.coworkers)
