@@ -29,10 +29,35 @@ export function AdminAnnouncementsEditor() {
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<AnnouncementItem | null>(null);
   const [detailsText, setDetailsText] = useState('');
+  const [modalError, setModalError] = useState('');
+
+  const closeModal = () => {
+    setEditing(null);
+    setModalError('');
+  };
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    if (!editing) return;
+    if (!editing || saving) return;
+
+    const cleanTitle = editing.title.trim();
+    const cleanSummary = editing.summary.trim();
+    if (!cleanTitle) {
+      setModalError('请填写公告标题。');
+      return;
+    }
+    if (!cleanSummary) {
+      setModalError('请填写列表摘要。');
+      return;
+    }
+
+    const parsedSort = Number(editing.sortOrder);
+    const safeSortOrder = Number.isFinite(parsedSort)
+      ? Math.min(1000, Math.max(0, Math.round(parsedSort)))
+      : 0;
+
+    setModalError('');
+    setStatus(null);
     setSaving(true);
     try {
       const details = detailsText
@@ -42,16 +67,17 @@ export function AdminAnnouncementsEditor() {
         .slice(0, FIELD_LIMITS.announcement.detailsMaxCount);
       await saveAnnouncement({
         ...editing,
+        category: normalizeAnnouncementCategory(editing.category),
+        title: cleanTitle,
+        summary: cleanSummary,
+        sortOrder: safeSortOrder,
         date: '',
-        details: details.length > 0 ? details : [editing.summary],
+        details: details.length > 0 ? details : [cleanSummary],
       });
-      setEditing(null);
+      closeModal();
       setStatus({ type: 'success', message: '家事公告已保存并同步发布。' });
     } catch (err) {
-      setStatus({
-        type: 'error',
-        message: getFriendlyAdminError(err, '保存失败，请稍后重试。'),
-      });
+      setModalError(getFriendlyAdminError(err, '保存失败，请稍后重试。'));
     } finally {
       setSaving(false);
     }
@@ -66,6 +92,7 @@ export function AdminAnnouncementsEditor() {
           <button
             type="button"
             onClick={() => {
+              setModalError('');
               setEditing({
                 id: '',
                 category: '特别聚会',
@@ -134,11 +161,13 @@ export function AdminAnnouncementsEditor() {
               <button
                 type="button"
                 onClick={() => {
+                  setModalError('');
                   setEditing({
                     ...item,
                     category: normalizeAnnouncementCategory(item.category),
+                    details: Array.isArray(item.details) ? item.details : [],
                   });
-                  setDetailsText(item.details.join('\n'));
+                  setDetailsText(Array.isArray(item.details) ? item.details.join('\n') : '');
                 }}
                 className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#1E3A5F] border border-[#D6CFC2] hover:bg-[#F3EFE6] rounded cursor-pointer"
               >
@@ -171,9 +200,9 @@ export function AdminAnnouncementsEditor() {
           maxWidthClass="max-w-xl"
           overlayClassName="bg-[#141210]/55"
           containerClassName="bg-[#FAF8F4] border border-[#E5DFD3] rounded-lg max-h-[90vh] overflow-y-auto shadow-xl"
-          onClose={() => setEditing(null)}
+          onClose={closeModal}
         >
-          <form onSubmit={handleSave} className="p-6 space-y-4">
+          <form onSubmit={handleSave} noValidate className="p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#E5DFD3]">
               <h3
                 id="announcement-editor-modal-title"
@@ -183,7 +212,7 @@ export function AdminAnnouncementsEditor() {
               </h3>
               <button
                 type="button"
-                onClick={() => setEditing(null)}
+                onClick={closeModal}
                 aria-label="关闭弹窗"
                 className="p-1.5 text-[#57534E] cursor-pointer"
               >
@@ -191,16 +220,26 @@ export function AdminAnnouncementsEditor() {
               </button>
             </div>
 
+            {modalError && (
+              <div
+                role="alert"
+                className="px-3.5 py-2.5 rounded-md border border-[#E7B9B0] bg-[#FDF2F0] text-xs text-[#9A3412] leading-relaxed"
+              >
+                {modalError}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FieldLabel label="公告分类">
                 <select
                   value={editing.category}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setModalError('');
                     setEditing({
                       ...editing,
-                      category: e.target.value as AnnouncementItem['category'],
-                    })
-                  }
+                      category: normalizeAnnouncementCategory(e.target.value),
+                    });
+                  }}
                   className={inputClass}
                 >
                   <option value="特别聚会">特别聚会</option>
@@ -212,8 +251,16 @@ export function AdminAnnouncementsEditor() {
                   type="number"
                   min={0}
                   max={1000}
-                  value={editing.sortOrder}
-                  onChange={(e) => setEditing({ ...editing, sortOrder: Number(e.target.value) })}
+                  step={1}
+                  value={Number.isFinite(editing.sortOrder) ? editing.sortOrder : 0}
+                  onChange={(e) => {
+                    setModalError('');
+                    const parsed = Number(e.target.value);
+                    setEditing({
+                      ...editing,
+                      sortOrder: Number.isFinite(parsed) ? parsed : 0,
+                    });
+                  }}
                   className={inputClass}
                 />
               </FieldLabel>
@@ -301,18 +348,28 @@ export function AdminAnnouncementsEditor() {
               <span>设为首页「重点置顶公告」</span>
             </label>
 
+            {modalError && (
+              <div
+                role="alert"
+                className="px-3.5 py-2.5 rounded-md border border-[#E7B9B0] bg-[#FDF2F0] text-xs text-[#9A3412] leading-relaxed"
+              >
+                {modalError}
+              </div>
+            )}
+
             <div className="pt-3 border-t border-[#E5DFD3] flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setEditing(null)}
-                className="px-4 py-2 text-xs font-medium text-[#57534E] border border-[#D6CFC2] rounded-md cursor-pointer"
+                disabled={saving}
+                onClick={closeModal}
+                className="px-4 py-2 text-xs font-medium text-[#57534E] border border-[#D6CFC2] rounded-md cursor-pointer disabled:opacity-60"
               >
                 取消
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 text-xs font-medium text-white bg-[#1E3A5F] rounded-md cursor-pointer"
+                className="px-4 py-2 text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] rounded-md cursor-pointer disabled:opacity-60"
               >
                 {saving ? '保存中…' : '确认发布'}
               </button>

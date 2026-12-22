@@ -78,21 +78,30 @@ export function preloadImageRef(src: string | undefined, priority: 'high' | 'low
 
 export async function uploadBlobToD1Media(
   blob: Blob,
-  getToken: () => Promise<string | null>
+  getToken: (forceRefresh?: boolean) => Promise<string | null>
 ): Promise<string> {
-  const token = await getToken();
+  const token = await getToken(false);
   if (!token) {
     throw new Error('登录凭证已失效，请重新登录后再上传图片。');
   }
   const contentType = blob.type || 'image/webp';
-  const res = await fetch('/api/media/upload', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': contentType,
-    },
-    body: blob,
-  });
+  const sendUpload = (bearer: string) =>
+    fetch('/api/media/upload', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${bearer}`,
+        'Content-Type': contentType,
+      },
+      body: blob,
+    });
+
+  let res = await sendUpload(token);
+  if (res.status === 401) {
+    const refreshed = await getToken(true).catch(() => null);
+    if (refreshed && refreshed !== token) {
+      res = await sendUpload(refreshed);
+    }
+  }
 
   const data = (await res.json().catch(() => ({}))) as {
     ok?: boolean;
@@ -107,7 +116,7 @@ export async function uploadBlobToD1Media(
 
 export async function persistImageToD1IfNeeded(
   imageRef: string | undefined,
-  getToken: () => Promise<string | null>
+  getToken: (forceRefresh?: boolean) => Promise<string | null>
 ): Promise<string> {
   const trimmed = String(imageRef ?? '').trim();
   if (!trimmed) return '';

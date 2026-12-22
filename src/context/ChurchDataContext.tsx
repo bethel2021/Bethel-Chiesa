@@ -320,17 +320,28 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
       url: string,
       init: RequestInit = {}
     ): Promise<T> => {
-      const token = await getBearerToken();
+      const sendWithToken = async (token: string) => {
+        const headers = new Headers(init.headers);
+        headers.set('Authorization', `Bearer ${token}`);
+        if (init.body && !headers.has('Content-Type')) {
+          headers.set('Content-Type', 'application/json');
+        }
+        return await fetch(url, { ...init, headers });
+      };
+
+      const token = await getBearerToken(false);
       if (!token) {
         throw new Error('管理员登录凭证已失效，请重新登录。');
       }
-      const headers = new Headers(init.headers);
-      headers.set('Authorization', `Bearer ${token}`);
-      if (init.body && !headers.has('Content-Type')) {
-        headers.set('Content-Type', 'application/json');
+
+      let res = await sendWithToken(token);
+      if (res.status === 401) {
+        const refreshed = await getBearerToken(true).catch(() => null);
+        if (refreshed && refreshed !== token) {
+          res = await sendWithToken(refreshed);
+        }
       }
 
-      const res = await fetch(url, { ...init, headers });
       const data = (await res.json().catch(() => ({}))) as T & {
         error?: string;
         ok?: boolean;
@@ -1204,7 +1215,7 @@ export function ChurchDataProvider({ children }: { children: ReactNode }) {
         ...(cleanContact ? { contact: cleanContact } : {}),
         image: sanitizeImageRef(resolvedImage, L.image),
         isFeatured: Boolean(item.isFeatured),
-        details: item.details
+        details: (Array.isArray(item.details) ? item.details : [])
           .slice(0, L.detailsMaxCount)
           .map((d) => clampStr(d, L.detailLen))
           .filter(Boolean),
