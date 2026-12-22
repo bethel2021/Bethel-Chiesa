@@ -4,6 +4,7 @@
  */
 
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { AnnouncementsSection } from './components/AnnouncementsSection';
 import { BackToTopButton } from './components/BackToTopButton';
 import { ChristmasSnowfall } from './components/ChristmasSnowfall';
@@ -103,8 +104,10 @@ function BethelChurchApp() {
 
 export default function App() {
   return (
-    <ChurchDataProvider>
-      <BethelChurchApp />
-    </ChurchDataProvider>
+    <AppErrorBoundary>
+      <ChurchDataProvider>
+        <BethelChurchApp />
+      </ChurchDataProvider>
+    </AppErrorBoundary>
   );
 }

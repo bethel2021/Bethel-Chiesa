@@ -46,7 +46,6 @@ import {
   isSuspiciousAutomatedClient,
   mediaLimiter,
   publicBundleLimiter,
-  SlidingWindowLimiter,
   verifyBrowserSameOriginAction,
   visitorRequestsLimiter,
   visitorTrackLimiter,
@@ -56,8 +55,6 @@ import {
   parseRecipients,
   resolveAdminPortalUrl,
   resolveSenderAddress,
-  sanitizeMultiline,
-  sanitizeSingleLine,
   sendResendEmail,
 } from './functions/api/_visitorNotify.ts';
 
@@ -403,11 +400,6 @@ async function startServer(): Promise<void> {
           : null,
       salt: process.env.VISITOR_IP_SALT,
     });
-
-  const notifyMailerLimiter = new SlidingWindowLimiter({
-    windowMs: 10 * 60 * 1000,
-    maxRequests: 2,
-  });
 
   const getReqIp = (req: Request): string => {
     const extracted = extractClientIp({
@@ -1036,83 +1028,7 @@ async function startServer(): Promise<void> {
     await sendWebResponse(res, await handleGetVisitorStats(db));
   });
 
-  // Email notification endpoints
-  app.post('/api/notify-visitor', smallJsonParser, async (req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-store, max-age=0');
-    if (!verifySameOrigin(req, res)) return;
-
-    const body = req.body as Record<string, unknown> | undefined;
-    if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      res.status(400).json({ ok: false, error: 'Invalid payload' });
-      return;
-    }
-
-    const botCheck = isBotFormSubmission(body);
-    if (botCheck.isHoneypot) {
-      res.json({ ok: true, skipped: true });
-      return;
-    }
-    if (botCheck.tooFast) {
-      res.status(400).json({ ok: false, error: '提交速度过快，请确认信息后再提交。' });
-      return;
-    }
-
-    const name = sanitizeSingleLine(body.name, 80);
-    const contact = sanitizeSingleLine(body.contact, 140);
-    const intent = sanitizeSingleLine(body.intent, 100);
-    const message = sanitizeMultiline(body.message, 1000);
-    if (!name || contact.length < 5) {
-      res.status(400).json({ ok: false, error: 'Missing required fields' });
-      return;
-    }
-
-    if (
-      !enforceRateLimit(
-        res,
-        notifyMailerLimiter.check(getReqIp(req)),
-        '提交过于频繁，请稍后再试。'
-      )
-    ) {
-      return;
-    }
-    const identity = await resolveReqIdentity(req);
-    if (isRateLimited(identity.ipHash)) {
-      res.status(429).json({ ok: false, skipped: true, reason: 'rate_limited' });
-      return;
-    }
-
-    const apiKey = (process.env.RESEND_API_KEY || '').trim();
-    if (!apiKey) {
-      res.json({ ok: true, configured: false, sent: false });
-      return;
-    }
-
-    const hostHeader = req.get('x-forwarded-host') || req.get('host');
-    const to = parseRecipients(process.env.VISITOR_NOTIFY_TO);
-    const from = resolveSenderAddress(process.env.VISITOR_NOTIFY_FROM);
-    const adminUrl = resolveAdminPortalUrl(process.env.APP_URL, {
-      host: hostHeader || undefined,
-      proto: req.get('x-forwarded-proto') || req.protocol,
-    });
-    const email = buildVisitorNotificationEmail({
-      payload: { name, contact, intent, message },
-      adminUrl,
-    });
-    const result = await sendResendEmail({
-      apiKey,
-      from,
-      to,
-      subject: email.subject,
-      html: email.html,
-      text: email.text,
-    });
-    if (!result.ok) {
-      res.status(502).json({ ok: false, configured: true, sent: false });
-      return;
-    }
-    res.json({ ok: true, configured: true, sent: true });
-  });
-
+  // Admin email notification endpoints
   app.get('/api/notify-visitor-status', async (req: Request, res: Response) => {
     const access = await authorizeExpressAdmin(req, res);
     if (!access) return;

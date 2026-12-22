@@ -68,17 +68,16 @@ export function AnnouncementsSection({
     [announcements, selectedCategory]
   );
 
-  const featuredItem = useMemo(
-    () =>
-      selectedCategory === '全部'
-        ? visibleAnnouncements.find((item) => item.isFeatured) || visibleAnnouncements[0]
-        : visibleAnnouncements[0],
-    [selectedCategory, visibleAnnouncements]
-  );
+  const orderedAnnouncements = useMemo(() => {
+    if (selectedCategory !== '全部') return visibleAnnouncements;
+    const featured = visibleAnnouncements.filter((item) => item.isFeatured);
+    const others = visibleAnnouncements.filter((item) => !item.isFeatured);
+    return [...featured, ...others];
+  }, [selectedCategory, visibleAnnouncements]);
 
-  const remainingItems = useMemo(
-    () => visibleAnnouncements.filter((item) => item.id !== featuredItem?.id),
-    [visibleAnnouncements, featuredItem?.id]
+  const hasAnyImage = useMemo(
+    () => orderedAnnouncements.some((item) => Boolean(item.image && item.image.trim())),
+    [orderedAnnouncements]
   );
 
   const modalDescriptionParagraphs = useMemo(() => {
@@ -106,29 +105,22 @@ export function AnnouncementsSection({
             </div>
           </div>
 
-          <div className="bg-[var(--theme-surface)]/80 border border-[var(--theme-border)] rounded-lg p-6 md:p-8 mb-8 animate-pulse">
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-16 h-3 bg-[var(--theme-ink)]/15 rounded" />
-              <div className="w-3 h-3 rounded-full bg-[var(--theme-ink)]/10" />
-              <div className="w-20 h-3 bg-[var(--theme-ink)]/15 rounded" />
-            </div>
-            <div className="w-3/4 h-8 bg-[var(--theme-ink)]/20 rounded mb-3" />
-            <div className="w-full h-4 bg-[var(--theme-ink)]/15 rounded mb-2" />
-            <div className="w-2/3 h-4 bg-[var(--theme-ink)]/15 rounded mb-4" />
-            <div className="w-48 h-4 bg-[var(--theme-ink)]/10 rounded mb-6" />
-            <div className="w-36 h-10 bg-[var(--theme-ink)]/20 rounded-md" />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {[1, 2].map((i) => (
-              <div key={i} className="bg-[var(--theme-bg)] border border-[var(--theme-border)] rounded-lg p-6 animate-pulse">
-                <div className="w-24 h-3 bg-[var(--theme-ink)]/15 rounded mb-3" />
-                <div className="w-4/5 h-6 bg-[var(--theme-ink)]/20 rounded mb-2.5" />
-                <div className="w-full h-4 bg-[var(--theme-ink)]/15 rounded mb-2" />
-                <div className="w-3/4 h-4 bg-[var(--theme-ink)]/15 rounded mb-5" />
-                <div className="pt-4 border-t border-[var(--theme-surface-alt)] flex items-center justify-between">
-                  <div className="w-32 h-3 bg-[var(--theme-ink)]/10 rounded" />
-                  <div className="w-16 h-3 bg-[var(--theme-ink)]/15 rounded" />
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="bg-[var(--theme-bg)] border border-[var(--theme-border)] rounded-xl overflow-hidden animate-pulse flex flex-col"
+              >
+                <div className="aspect-[16/10] w-full bg-[var(--theme-ink)]/10" />
+                <div className="p-4 md:p-5 flex-1 flex flex-col">
+                  <div className="w-20 h-3 bg-[var(--theme-ink)]/15 rounded mb-2" />
+                  <div className="w-4/5 h-5 bg-[var(--theme-ink)]/20 rounded mb-2" />
+                  <div className="w-full h-3.5 bg-[var(--theme-ink)]/15 rounded mb-1.5" />
+                  <div className="w-2/3 h-3.5 bg-[var(--theme-ink)]/15 rounded mb-4" />
+                  <div className="mt-auto pt-3 border-t border-[var(--theme-surface-alt)] flex items-center justify-between">
+                    <div className="w-28 h-3 bg-[var(--theme-ink)]/10 rounded" />
+                    <div className="w-16 h-3 bg-[var(--theme-ink)]/15 rounded" />
+                  </div>
                 </div>
               </div>
             ))}
@@ -170,87 +162,10 @@ export function AnnouncementsSection({
           </div>
         </div>
 
-        {/* Tier 1: Lead Announcement */}
-        {featuredItem && (
-          <article
-            role="button"
-            tabIndex={0}
-            aria-label={`查看公告详情：${featuredItem.title}`}
-            onClick={() => openAnnouncement(featuredItem)}
-            onKeyDown={(e) => handleCardKeyDown(e, featuredItem)}
-            className="group bg-[var(--theme-surface)]/80 hover:bg-[var(--theme-surface)] border border-[var(--theme-border)] hover:border-[var(--theme-accent)]/45 rounded-lg p-6 md:p-8 mb-8 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent)]"
-          >
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
-              <div className={featuredItem.image ? 'lg:col-span-7' : 'lg:col-span-8'}>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--theme-ink-subtle)] mb-2">
-                  <span className="font-medium text-[var(--theme-gold)]">重点公告</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{featuredItem.category}</span>
-                </div>
-
-                <h3 className="font-editorial text-2xl md:text-3xl font-semibold text-[var(--theme-ink)] group-hover:text-[var(--theme-accent)] transition-colors mb-2">
-                  {featuredItem.title}
-                </h3>
-
-                <p className="text-base text-[var(--theme-ink-body)] leading-relaxed mb-3 max-w-2xl">
-                  {featuredItem.summary}
-                </p>
-
-                {(() => {
-                  const metaParts = [
-                    featuredItem.time ? { key: 'time', text: `时间：${featuredItem.time}`, tabular: true } : null,
-                    featuredItem.location ? { key: 'location', text: `地点：${featuredItem.location}`, tabular: false } : null,
-                    featuredItem.contact ? { key: 'contact', text: `联系：${featuredItem.contact}`, tabular: false } : null,
-                  ].filter((part): part is { key: string; text: string; tabular: boolean } => part !== null);
-
-                  if (metaParts.length === 0) return null;
-
-                  return (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--theme-ink-muted)] mb-4">
-                      {metaParts.map((part, idx) => (
-                        <span key={part.key} className="inline-flex items-center gap-4">
-                          {idx > 0 && <span aria-hidden="true">·</span>}
-                          <span className={part.tabular ? 'tabular-nums' : undefined}>{part.text}</span>
-                        </span>
-                      ))}
-                    </div>
-                  );
-                })()}
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openAnnouncement(featuredItem);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium text-white bg-[var(--theme-accent)] hover:bg-[var(--theme-accent-hover)] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent)] focus-visible:ring-offset-2"
-                >
-                  <span>查看活动详情与日程</span>
-                  <ArrowUpRight className="w-4 h-4" />
-                </button>
-              </div>
-
-              {featuredItem.image && (
-                <div className="lg:col-span-5">
-                  <div className="aspect-[16/10] w-full overflow-hidden rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg)]">
-                    <SafeImage
-                      src={featuredItem.image}
-                      alt={featuredItem.title}
-                      fallbackLabel={featuredItem.title}
-                      fitMode="auto-contain-portrait"
-                      className="w-full h-full group-hover:scale-[1.02] transition-transform duration-300"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          </article>
-        )}
-
-        {/* Tier 2: Secondary Announcements Grid */}
-        {remainingItems.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {remainingItems.map((item) => (
+        {/* Uniform Compact Announcements Grid (3 per row on desktop) */}
+        {orderedAnnouncements.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
+            {orderedAnnouncements.map((item) => (
               <article
                 key={item.id}
                 role="button"
@@ -258,49 +173,61 @@ export function AnnouncementsSection({
                 aria-label={`查看公告详情：${item.title}`}
                 onClick={() => openAnnouncement(item)}
                 onKeyDown={(e) => handleCardKeyDown(e, item)}
-                className="group bg-[var(--theme-bg)] hover:bg-[var(--theme-surface)]/45 border border-[var(--theme-border)] hover:border-[var(--theme-accent)]/45 rounded-lg p-6 flex flex-col justify-between transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent)]"
+                className={`group rounded-xl overflow-hidden border transition-all duration-200 flex flex-col cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent)] ${
+                  item.isFeatured
+                    ? 'bg-[var(--theme-surface)]/80 hover:bg-[var(--theme-surface)] border-[var(--theme-border)] hover:border-[var(--theme-accent)]/45'
+                    : 'bg-[var(--theme-bg)] hover:bg-[var(--theme-surface)]/45 border-[var(--theme-border)] hover:border-[var(--theme-accent)]/45'
+                }`}
               >
-                <div>
-                  {item.image && (
-                    <div className="aspect-[16/9] w-full overflow-hidden rounded-md border border-[var(--theme-border)] bg-[var(--theme-surface)]/45 mb-3">
-                      <SafeImage
-                        src={item.image}
-                        alt={item.title}
-                        fallbackLabel={item.title}
-                        fitMode="auto-contain-portrait"
-                        className="w-full h-full group-hover:scale-[1.02] transition-transform duration-300"
-                      />
-                    </div>
-                  )}
+                {hasAnyImage && (
+                  <div className="aspect-[16/10] w-full overflow-hidden border-b border-[var(--theme-border)]/70 bg-[var(--theme-surface-alt)] shrink-0">
+                    <SafeImage
+                      src={item.image || ''}
+                      alt={item.title}
+                      fallbackLabel={item.title}
+                      fitMode="auto-contain-portrait"
+                      className="w-full h-full group-hover:scale-[1.02] transition-transform duration-300"
+                    />
+                  </div>
+                )}
 
-                  <div className="flex items-center gap-2 text-xs text-[var(--theme-ink-subtle)] mb-1.5">
-                    <span className="text-[var(--theme-accent)] font-medium">{item.category}</span>
+                <div className="p-4 md:p-5 flex-1 flex flex-col justify-between">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--theme-ink-subtle)] mb-1">
+                      {item.isFeatured && (
+                        <>
+                          <span className="font-medium text-[var(--theme-gold)]">重点公告</span>
+                          <span aria-hidden="true">·</span>
+                        </>
+                      )}
+                      <span className="text-[var(--theme-accent)] font-medium">{item.category}</span>
+                    </div>
+
+                    <h3 className="font-editorial text-lg font-semibold text-[var(--theme-ink)] group-hover:text-[var(--theme-accent)] transition-colors leading-snug line-clamp-2">
+                      {item.title}
+                    </h3>
+
+                    <p className="mt-1.5 text-xs md:text-sm text-[var(--theme-ink-muted)] leading-relaxed line-clamp-2">
+                      {item.summary}
+                    </p>
                   </div>
 
-                  <h3 className="font-editorial text-xl font-semibold text-[var(--theme-ink)] group-hover:text-[var(--theme-accent)] transition-colors mb-2">
-                    {item.title}
-                  </h3>
-
-                  <p className="text-sm text-[var(--theme-ink-muted)] leading-relaxed mb-3">
-                    {item.summary}
-                  </p>
-                </div>
-
-                <div className="pt-4 border-t border-[var(--theme-surface-alt)] flex items-center justify-between gap-4">
-                  <span className="text-xs text-[var(--theme-ink-subtle)] truncate tabular-nums">
-                    {[item.time, item.location].filter(Boolean).join(' · ')}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openAnnouncement(item);
-                    }}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--theme-accent)] group-hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer py-1"
-                  >
-                    <span>查看详情</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="mt-3 pt-2.5 border-t border-[var(--theme-surface-alt)] flex items-center justify-between gap-3">
+                    <span className="text-xs text-[var(--theme-ink-subtle)] truncate tabular-nums">
+                      {[item.time, item.location].filter(Boolean).join(' · ')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openAnnouncement(item);
+                      }}
+                      className="inline-flex items-center gap-1 min-h-[32px] text-xs font-medium text-[var(--theme-accent)] group-hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>查看详情</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </article>
             ))}

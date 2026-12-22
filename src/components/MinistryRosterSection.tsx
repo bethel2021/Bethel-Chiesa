@@ -6,7 +6,7 @@ import {
   useState,
   type TouchEvent,
 } from 'react';
-import { ChevronLeft, ChevronRight, Images, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { usePublicChurchData } from '../context/ChurchDataContext';
 import { type MinistryRosterItem } from '../data/churchData';
 import { filterSafeImageSrc } from '../utils/urlSafety';
@@ -27,62 +27,14 @@ function getAlbumPhotos(item: MinistryRosterItem): string[] {
   return out;
 }
 
-function computeMagazineSpans(remainingCount: number): number[] {
-  if (remainingCount <= 0) return [];
-  if (remainingCount === 1) return [12];
-  if (remainingCount === 3) return [4, 4, 4];
-
-  const spans: number[] = [];
-  let left = remainingCount;
-  let pairIndex = 0;
-
-  while (left > 0) {
-    if (left === 3) {
-      spans.push(4, 4, 4);
-      left = 0;
-    } else if (left >= 2) {
-      if (pairIndex % 2 === 0) {
-        spans.push(7, 5);
-      } else {
-        spans.push(5, 7);
-      }
-      left -= 2;
-      pairIndex += 1;
-    } else {
-      spans.push(12);
-      left = 0;
-    }
-  }
-  return spans;
-}
-
-function spanToColClass(span: number): string {
-  switch (span) {
-    case 12:
-      return 'md:col-span-2 lg:col-span-12';
-    case 7:
-      return 'md:col-span-1 lg:col-span-7';
-    case 5:
-      return 'md:col-span-1 lg:col-span-5';
-    default:
-      return 'md:col-span-1 lg:col-span-4';
-  }
-}
-
 interface AlbumCollageProps {
   title: string;
   photos: string[];
-  variant: 'lead' | 'wide' | 'compact';
   onOpenAt: (photoIndex: number) => void;
 }
 
-function AlbumCoverCollage({ title, photos, variant, onOpenAt }: AlbumCollageProps) {
-  const aspectHeightClass =
-    variant === 'lead'
-      ? 'aspect-[16/10] lg:aspect-auto lg:min-h-[340px] lg:h-full'
-      : variant === 'wide'
-      ? 'aspect-[16/10]'
-      : 'aspect-[4/3]';
+function AlbumCoverCollage({ title, photos, onOpenAt }: AlbumCollageProps) {
+  const aspectHeightClass = 'aspect-[16/10]';
 
   if (photos.length <= 1) {
     const src = photos[0] ?? '';
@@ -275,11 +227,6 @@ export function MinistryRosterSection() {
     }
   };
 
-  const hasLeadSpread = visibleMoments.length >= 3;
-  const leadAlbum = hasLeadSpread ? visibleMoments[0] : null;
-  const gridAlbums = hasLeadSpread ? visibleMoments.slice(1) : visibleMoments;
-  const gridSpans = computeMagazineSpans(gridAlbums.length);
-
   return (
     <section
       id="ministry"
@@ -339,97 +286,35 @@ export function MinistryRosterSection() {
             )}
           </div>
 
-          {/* Staggered Editorial Album Grid */}
+          {/* Uniform Compact Album Grid (3 per row on desktop) */}
           {visibleMoments.length === 0 ? (
             <div className="text-center py-12 bg-[var(--theme-bg)] border border-[var(--theme-border)] rounded-xl text-sm text-[var(--theme-ink-subtle)]">
               暂无活动专题相册，请在后台管理中添加。
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-7">
-              {/* Featured Magazine Lead Spread (when 3+ albums exist) */}
-              {leadAlbum && (() => {
-                const leadPhotos = getAlbumPhotos(leadAlbum);
-                const metaParts = [leadAlbum.schedule || undefined].filter(Boolean);
-
-                return (
-                  <article
-                    key={leadAlbum.id}
-                    className="md:col-span-2 lg:col-span-12 group bg-[var(--theme-bg)] border border-[var(--theme-border)] rounded-xl overflow-hidden shadow-2xs hover:shadow-md transition-shadow duration-300 grid grid-cols-1 lg:grid-cols-12"
-                  >
-                    <div className="lg:col-span-7">
-                      <AlbumCoverCollage
-                        title={leadAlbum.title}
-                        photos={leadPhotos}
-                        variant="lead"
-                        onOpenAt={(idx) => openLightbox(leadAlbum, idx)}
-                      />
-                    </div>
-                    <div className="lg:col-span-5 p-5 md:p-6 flex flex-col justify-center">
-                      <div>
-                        {metaParts.length > 0 && (
-                          <p className="text-xs tracking-wide text-[var(--theme-ink-subtle)] mb-1.5 tabular-nums">
-                            {metaParts.join(' · ')}
-                          </p>
-                        )}
-                        <h3 className="font-editorial text-2xl md:text-3xl font-semibold text-[var(--theme-ink)] leading-snug">
-                          <button
-                            type="button"
-                            onClick={() => openLightbox(leadAlbum, 0)}
-                            className="text-left hover:text-[var(--theme-accent)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-accent)]"
-                          >
-                            {leadAlbum.title}
-                          </button>
-                        </h3>
-                        {leadAlbum.description && (
-                          <p className="mt-2 text-sm text-[var(--theme-ink-muted)] leading-relaxed line-clamp-5">
-                            {leadAlbum.description}
-                          </p>
-                        )}
-                      </div>
-                      <div className="mt-3 pt-2.5 border-t border-[var(--theme-border)]/70 flex items-center justify-between">
-                        <button
-                          type="button"
-                          onClick={() => openLightbox(leadAlbum, 0)}
-                          className="inline-flex items-center gap-1.5 min-h-[32px] text-xs font-medium text-[var(--theme-accent)] hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-accent)]"
-                        >
-                          <Images className="w-4 h-4" />
-                          <span>
-                            {leadPhotos.length > 1 ? '浏览完整专题相册' : '查看高清大图'}
-                          </span>
-                          <span aria-hidden="true">→</span>
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })()}
-
-              {/* Staggered Asymmetric Grid Rows */}
-              {gridAlbums.map((moment, idx) => {
-                const span = gridSpans[idx] ?? 4;
-                const colClass = spanToColClass(span);
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
+              {visibleMoments.map((moment) => {
                 const photos = getAlbumPhotos(moment);
                 const metaParts = [moment.schedule || undefined].filter(Boolean);
 
                 return (
                   <article
                     key={moment.id}
-                    className={`${colClass} group bg-[var(--theme-bg)] border border-[var(--theme-border)] rounded-xl overflow-hidden shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col`}
+                    className="group bg-[var(--theme-bg)] border border-[var(--theme-border)] rounded-xl overflow-hidden shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col"
                   >
                     <AlbumCoverCollage
                       title={moment.title}
                       photos={photos}
-                      variant={span >= 7 ? 'wide' : 'compact'}
                       onOpenAt={(photoIdx) => openLightbox(moment, photoIdx)}
                     />
-                    <div className="p-5 md:p-6 flex-1 flex flex-col justify-start">
+                    <div className="p-4 md:p-5 flex-1 flex flex-col justify-start">
                       <div>
                         {metaParts.length > 0 && (
-                          <p className="text-xs tracking-wide text-[var(--theme-ink-subtle)] mb-1.5 tabular-nums">
+                          <p className="text-xs tracking-wide text-[var(--theme-ink-subtle)] mb-1 tabular-nums">
                             {metaParts.join(' · ')}
                           </p>
                         )}
-                        <h3 className="font-editorial text-xl font-semibold text-[var(--theme-ink)] leading-snug">
+                        <h3 className="font-editorial text-lg font-semibold text-[var(--theme-ink)] leading-snug line-clamp-2">
                           <button
                             type="button"
                             onClick={() => openLightbox(moment, 0)}
@@ -439,7 +324,7 @@ export function MinistryRosterSection() {
                           </button>
                         </h3>
                         {moment.description && (
-                          <p className="mt-2 text-xs md:text-sm text-[var(--theme-ink-muted)] line-clamp-3 leading-relaxed">
+                          <p className="mt-1.5 text-xs md:text-sm text-[var(--theme-ink-muted)] line-clamp-2 leading-relaxed">
                             {moment.description}
                           </p>
                         )}
