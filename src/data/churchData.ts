@@ -20,6 +20,7 @@ export interface ChurchInfo {
   address: string;
   shortAddress: string;
   pastoralPhone: string;
+  visitorIntroDesc?: string;
   themeVerse: string;
   themeVerseRef: string;
   thisWeekLabel: string;
@@ -172,6 +173,8 @@ export interface VisitorIpRecord {
 export const DEFAULT_CHURCH_TEAM_TAGLINE = '同心同行 · 广传福音';
 export const DEFAULT_CHURCH_TEAM_INTRO =
   '本教会服事同工团队不仅包含牧者、长老与讲台同工，也涵盖主日敬拜小组成员、祷告守望组成员、后勤卫生执勤及各项事工服事人员。众人各按恩赐彼此配搭，在圣道宣讲、敬拜赞美与日常关怀中忠心服事主所托付的群羊。';
+export const DEFAULT_VISITOR_INTRO_DESC =
+  '若您计划本主日初次来访、希望参加各区域小组/查经班，或有需要教会守望代祷的事项，欢迎在此留言，或直接拨打联系电话。';
 
 export const EMPTY_CHURCH_INFO: ChurchInfo = {
   name: '',

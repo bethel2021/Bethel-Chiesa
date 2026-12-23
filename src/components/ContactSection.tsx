@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { CheckCircle2, ExternalLink, MapPin, Navigation, Phone } from 'lucide-react';
 import { usePublicChurchData } from '../context/ChurchDataContext';
 import { FIELD_LIMITS } from '../data/cacheConfig';
+import { DEFAULT_VISITOR_INTRO_DESC } from '../data/churchData';
 import { buildGoogleMapsDirectionsUrl } from '../lib/googleMaps';
 import { parsePastoralPhoneEntries } from '../utils/phone';
 
@@ -97,9 +98,18 @@ export function ContactSection() {
                 <h3 className="font-editorial text-2xl font-semibold text-[var(--theme-ink)]">
                   新朋友来访登记与代祷联系
                 </h3>
-                <p className="text-xs text-[var(--theme-ink-muted)] mt-2 leading-relaxed">
-                  若您计划本主日初次来访、希望参加各区域小组/查经班，或有需要教会守望代祷的事项，欢迎在此留言，或直接拨打联系电话。
-                </p>
+                {(() => {
+                  const visitorIntroText =
+                    typeof churchInfo.visitorIntroDesc === 'string'
+                      ? churchInfo.visitorIntroDesc.trim()
+                      : DEFAULT_VISITOR_INTRO_DESC;
+                  if (!visitorIntroText) return null;
+                  return (
+                    <p className="text-xs text-[var(--theme-ink-muted)] mt-2 leading-relaxed whitespace-pre-line">
+                      {visitorIntroText}
+                    </p>
+                  );
+                })()}
               </div>
 
               <div className="pt-6 border-t border-[var(--theme-border)] space-y-5">

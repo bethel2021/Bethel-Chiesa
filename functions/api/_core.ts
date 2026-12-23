@@ -229,6 +229,9 @@ function sanitizeChurchInfoPayload(raw: Record<string, unknown>): Record<string,
     address: clampStr(raw.address, L.address),
     shortAddress: clampStr(raw.shortAddress, L.shortAddress),
     pastoralPhone: clampStr(raw.pastoralPhone, L.pastoralPhone),
+    ...(typeof raw.visitorIntroDesc === 'string'
+      ? { visitorIntroDesc: clampStr(raw.visitorIntroDesc, L.visitorIntroDesc) }
+      : {}),
     themeVerse: clampStr(raw.themeVerse, L.themeVerse),
     themeVerseRef: clampStr(raw.themeVerseRef, L.themeVerseRef),
     thisWeekLabel: clampStr(raw.thisWeekLabel, L.thisWeekLabel),

@@ -22,6 +22,7 @@ export const FIELD_LIMITS = {
     address: 300,
     shortAddress: 100,
     pastoralPhone: 100,
+    visitorIntroDesc: 500,
     themeVerse: 300,
     themeVerseRef: 100,
     thisWeekLabel: 60,

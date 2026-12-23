@@ -91,6 +91,9 @@ export function normalizeChurchInfo(raw: Partial<ChurchInfo> | undefined): Churc
     address: clampStr(base.address, L.address),
     shortAddress: clampStr(base.shortAddress, L.shortAddress),
     pastoralPhone: clampStr(base.pastoralPhone, L.pastoralPhone),
+    ...(typeof base.visitorIntroDesc === 'string'
+      ? { visitorIntroDesc: clampStr(base.visitorIntroDesc, L.visitorIntroDesc) }
+      : {}),
     themeVerse: clampStr(base.themeVerse, L.themeVerse),
     themeVerseRef,
     thisWeekLabel: clampStr(base.thisWeekLabel, L.thisWeekLabel),
@@ -200,6 +203,9 @@ export function buildChurchInfoFields(info: ChurchInfo): ChurchInfo {
     address: clampStr(info.address, L.address),
     shortAddress: clampStr(info.shortAddress, L.shortAddress),
     pastoralPhone: clampStr(info.pastoralPhone, L.pastoralPhone),
+    ...(typeof info.visitorIntroDesc === 'string'
+      ? { visitorIntroDesc: clampStr(info.visitorIntroDesc, L.visitorIntroDesc) }
+      : {}),
     themeVerse: clampStr(info.themeVerse, L.themeVerse),
     themeVerseRef,
     thisWeekLabel: clampStr(info.thisWeekLabel, L.thisWeekLabel),

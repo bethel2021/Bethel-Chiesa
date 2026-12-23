@@ -5,7 +5,7 @@ import {
   usePublicChurchData,
 } from '../../context/ChurchDataContext';
 import { FIELD_LIMITS } from '../../data/cacheConfig';
-import type { ChurchInfo } from '../../data/churchData';
+import { DEFAULT_VISITOR_INTRO_DESC, type ChurchInfo } from '../../data/churchData';
 import { normalizeSiteTheme, SITE_THEMES } from '../../data/themes';
 import { normalizeChurchInfo } from '../../utils/churchNormalization';
 import {
@@ -438,6 +438,24 @@ export function AdminInfoEditor() {
             maxLength={FIELD_LIMITS.churchInfo.pastoralPhone}
             value={form.pastoralPhone}
             onChange={(e) => setForm({ ...form, pastoralPhone: e.target.value })}
+            className={textareaClass}
+          />
+        </FieldLabel>
+
+        <FieldLabel
+          label="来访登记与代祷说明文字"
+          hint="显示在首页「新朋友来访登记与代祷联系」标题下方，留空则隐藏该段文字"
+        >
+          <textarea
+            rows={3}
+            maxLength={FIELD_LIMITS.churchInfo.visitorIntroDesc}
+            value={
+              typeof form.visitorIntroDesc === 'string'
+                ? form.visitorIntroDesc
+                : DEFAULT_VISITOR_INTRO_DESC
+            }
+            onChange={(e) => setForm({ ...form, visitorIntroDesc: e.target.value })}
+            placeholder={DEFAULT_VISITOR_INTRO_DESC}
             className={textareaClass}
           />
         </FieldLabel>
