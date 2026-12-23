@@ -13,7 +13,7 @@ export function HeroSection({ onSelectAnnouncement }: HeroSectionProps = {}) {
   const { churchInfo, announcements, cloudLoading, activeTheme } = usePublicChurchData();
 
   const normalizedChurchName = churchInfo.name.trim();
-  const splitNameMatch = normalizedChurchName.match(/^(基督教意大利)\s*(伯特利华人教会.*)$/);
+  const splitNameMatch = normalizedChurchName.match(/^(基督教)\s*(意大利伯特利(?:华人)?教会.*)$/);
   const repeatPerHalf = useMemo(() => {
     if (announcements.length === 0) return 0;
     return Math.max(1, Math.ceil(4 / announcements.length));
@@ -54,7 +54,7 @@ export function HeroSection({ onSelectAnnouncement }: HeroSectionProps = {}) {
 
         <div className="absolute inset-0 flex items-end">
           <div className="max-w-[1200px] w-full mx-auto px-6 pb-12 md:pb-16">
-            <div className="max-w-2xl text-white [text-shadow:0_1px_10px_rgba(0,0,0,0.65)]">
+            <div className="max-w-3xl text-white [text-shadow:0_1px_10px_rgba(0,0,0,0.65)]">
               <p className="text-xs md:text-sm tracking-widest text-white mb-3 font-medium flex items-center gap-1.5">
                 {activeTheme === 'christmas' && (
                   <svg
@@ -73,11 +73,11 @@ export function HeroSection({ onSelectAnnouncement }: HeroSectionProps = {}) {
                 )}
               </p>
 
-              <h1 className="font-editorial text-[2rem] min-[360px]:text-4xl sm:text-5xl md:text-[3.5rem] font-semibold leading-[1.25] sm:leading-[1.15] tracking-tight text-white mb-4 [text-shadow:0_2px_14px_rgba(0,0,0,0.65)]">
+              <h1 className="font-editorial text-[clamp(1.625rem,7.5vw,3.5rem)] font-semibold leading-[1.2] sm:leading-[1.15] tracking-tight text-white mb-4 [text-shadow:0_2px_14px_rgba(0,0,0,0.65)] sm:whitespace-nowrap">
                 {splitNameMatch ? (
                   <>
-                    <span className="block sm:inline">{splitNameMatch[1]}</span>
-                    <span className="block sm:inline">{splitNameMatch[2]}</span>
+                    <span className="inline-block whitespace-nowrap">{splitNameMatch[1]}</span>
+                    <span className="inline-block whitespace-nowrap">{splitNameMatch[2]}</span>
                   </>
                 ) : (
                   normalizedChurchName

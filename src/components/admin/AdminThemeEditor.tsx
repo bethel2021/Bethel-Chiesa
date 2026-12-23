@@ -199,7 +199,7 @@ export function AdminThemeEditor() {
                           style={{ backgroundColor: option.preview.gold }}
                         />
                         <span className="text-[11px] font-medium text-white/90">
-                          基督教意大利伯特利华人教会
+                          {churchInfo.name.trim() || '基督教意大利伯特利教会'}
                         </span>
                       </div>
                       <p className="text-[10px] text-white/65">主日崇拜 · 每周日 14:30-16:30</p>

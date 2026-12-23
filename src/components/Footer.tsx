@@ -89,7 +89,7 @@ export function Footer() {
               您是第<span className="font-semibold text-[var(--theme-ink)]">{visitorCount}</span>位访客！
             </p>
           )}
-          <p>© 2026 基督教意大利伯特利华人教会</p>
+          <p>© 2026 {churchInfo.name.trim() || '基督教意大利伯特利教会'}</p>
         </div>
       </div>
     </footer>
