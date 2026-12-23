@@ -98,7 +98,7 @@ export function ContactSection() {
                   新朋友来访登记与代祷联系
                 </h3>
                 <p className="text-xs text-[var(--theme-ink-muted)] mt-2 leading-relaxed">
-                  若您计划本主日初次来访、希望参加慕道班/小组，或有需要牧者守望代祷的事项，欢迎在此留言，或直接拨打联系电话。
+                  若您计划本主日初次来访、希望参加各区域小组/查经班，或有需要教会守望代祷的事项，欢迎在此留言，或直接拨打联系电话。
                 </p>
               </div>
 
