@@ -83,9 +83,17 @@ export function extractClientIp(headers: { get(name: string): string | null }): 
   return xReal || 'unknown';
 }
 
+const WECHAT_UA_PREFIX_REGEX = /^(wechat|weixin|micromessenger)/i;
+
 export function isSuspiciousAutomatedClient(userAgent: string | null | undefined): boolean {
   const ua = (userAgent ?? '').trim();
-  if (!ua || ua.length < 8) {
+  if (!ua) {
+    return true;
+  }
+  if (WECHAT_UA_PREFIX_REGEX.test(ua)) {
+    return false;
+  }
+  if (ua.length < 8) {
     return true;
   }
   if (ua.startsWith(PREVIEW_SYNC_UA_PREFIX)) {

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowUpRight, CalendarClock, MapPin, Share2, UserCheck, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { usePublicChurchData } from '../context/ChurchDataContext';
 import type { AnnouncementItem } from '../data/churchData';
+import { isWeChatBrowser } from '../utils/announcementShare';
 import { filterSafeImageSrc } from '../utils/urlSafety';
 import { AnnouncementShareModal } from './AnnouncementShareModal';
 import { ModalDialog } from './ModalDialog';
@@ -22,6 +23,15 @@ export function AnnouncementsSection({
   const [zoomedImage, setZoomedImage] = useState<{ src: string; title: string } | null>(null);
   const [isMagnified, setIsMagnified] = useState(false);
 
+  const inWeChat = useMemo(() => isWeChatBrowser(), []);
+  const churchDisplayName = churchInfo.name.trim() || '基督教意大利伯特利教会';
+  const initialLoadedAnnIdRef = useRef<string | null>(
+    typeof window !== 'undefined'
+      ? (new URLSearchParams(window.location.search).get('announcement') || '').trim() || null
+      : null
+  );
+  const handledAutoShareRef = useRef(false);
+
   const isControlled = typeof onSelectAnnouncement === 'function';
   const effectiveSelectedId = isControlled ? selectedAnnouncementId : localSelectedId;
 
@@ -33,6 +43,33 @@ export function AnnouncementsSection({
     [announcements, effectiveSelectedId]
   );
 
+  // Auto-open the share modal when redirected to ?announcement=<id>&share=1 inside WeChat
+  useEffect(() => {
+    if (handledAutoShareRef.current || !activeAnnouncement || typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('share') === '1') {
+      handledAutoShareRef.current = true;
+      setShareAnnouncement(activeAnnouncement);
+      url.searchParams.delete('share');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, [activeAnnouncement]);
+
+  // Keep non-WeChat URL synced when sharing directly from a card (without opening the detail modal)
+  useEffect(() => {
+    if (typeof window === 'undefined' || inWeChat || effectiveSelectedId) return;
+    const url = new URL(window.location.href);
+    if (shareAnnouncement) {
+      if (url.searchParams.get('announcement') === shareAnnouncement.id) return;
+      url.searchParams.set('announcement', shareAnnouncement.id);
+      url.hash = 'announcements';
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    } else if (url.searchParams.has('announcement')) {
+      url.searchParams.delete('announcement');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, [shareAnnouncement, effectiveSelectedId, inWeChat]);
+
   const focusedAnnouncementTitle = (
     shareAnnouncement?.title ||
     activeAnnouncement?.title ||
@@ -40,23 +77,23 @@ export function AnnouncementsSection({
   ).trim();
 
   useEffect(() => {
-    if (!focusedAnnouncementTitle || typeof document === 'undefined') return;
-    const previousTitle = document.title;
+    if (typeof document === 'undefined') return;
     const ogTitleMeta = document.querySelector('meta[property="og:title"]');
-    const previousOgTitle = ogTitleMeta?.getAttribute('content') ?? null;
-
-    document.title = focusedAnnouncementTitle;
-    if (ogTitleMeta) {
-      ogTitleMeta.setAttribute('content', focusedAnnouncementTitle);
-    }
-
-    return () => {
-      document.title = previousTitle;
-      if (ogTitleMeta && previousOgTitle !== null) {
-        ogTitleMeta.setAttribute('content', previousOgTitle);
+    if (focusedAnnouncementTitle) {
+      document.title = focusedAnnouncementTitle;
+      if (ogTitleMeta) {
+        ogTitleMeta.setAttribute('content', focusedAnnouncementTitle);
       }
-    };
-  }, [focusedAnnouncementTitle]);
+      return;
+    }
+    // Preserve server-injected announcement title while announcements are still loading
+    if (!effectiveSelectedId) {
+      document.title = churchDisplayName;
+      if (ogTitleMeta) {
+        ogTitleMeta.setAttribute('content', churchDisplayName);
+      }
+    }
+  }, [focusedAnnouncementTitle, effectiveSelectedId, churchDisplayName]);
 
   useEffect(() => {
     if (!zoomedImage) return;
@@ -74,7 +111,16 @@ export function AnnouncementsSection({
     };
   }, [zoomedImage]);
 
+  const navigateInWeChatForMeta = (itemId: string, openShare: boolean): boolean => {
+    if (!inWeChat || typeof window === 'undefined') return false;
+    if (initialLoadedAnnIdRef.current === itemId) return false;
+    const shareParam = openShare ? '&share=1' : '';
+    window.location.assign(`/?announcement=${encodeURIComponent(itemId)}${shareParam}#announcements`);
+    return true;
+  };
+
   const openAnnouncement = (item: AnnouncementItem) => {
+    if (navigateInWeChatForMeta(item.id, false)) return;
     setZoomedImage(null);
     setIsMagnified(false);
     if (isControlled) {
@@ -82,6 +128,13 @@ export function AnnouncementsSection({
     } else {
       setLocalSelectedId(item.id);
     }
+  };
+
+  const openShareModal = (item: AnnouncementItem) => {
+    if (navigateInWeChatForMeta(item.id, true)) return;
+    setZoomedImage(null);
+    setIsMagnified(false);
+    setShareAnnouncement(item);
   };
 
   const closeAnnouncement = () => {
@@ -232,7 +285,7 @@ export function AnnouncementsSection({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setShareAnnouncement(item);
+                          openShareModal(item);
                         }}
                         aria-label={`转发分享公告：${item.title}`}
                         className="inline-flex items-center gap-1 min-h-[32px] text-xs font-medium text-[var(--theme-ink-muted)] hover:text-[var(--theme-accent)] whitespace-nowrap cursor-pointer transition-colors"

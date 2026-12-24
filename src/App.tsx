@@ -17,6 +17,7 @@ import { Navbar } from './components/Navbar';
 import { PastorsSection } from './components/PastorsSection';
 import { WorshipSection } from './components/WorshipSection';
 import { ChurchDataProvider } from './context/ChurchDataContext';
+import { isWeChatBrowser } from './utils/announcementShare';
 
 const AdminDashboard = lazy(() =>
   import('./components/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
@@ -43,11 +44,14 @@ function BethelChurchApp() {
   );
 
   useEffect(() => {
-    document.title =
-      view === 'admin'
-        ? '同工管理后台 · 基督教意大利伯特利教会'
-        : '基督教意大利伯特利教会';
-  }, [view]);
+    if (view === 'admin') {
+      document.title = '同工管理后台 · 基督教意大利伯特利教会';
+      return;
+    }
+    if (!selectedAnnouncementId) {
+      document.title = '基督教意大利伯特利教会';
+    }
+  }, [view, selectedAnnouncementId]);
 
   useEffect(() => {
     if (view !== 'public' || typeof window === 'undefined') return;
@@ -110,7 +114,22 @@ function BethelChurchApp() {
       <ChristmasSnowfall />
       <Navbar onOpenAdmin={openAdmin} />
       <main className="flex-1">
-        <HeroSection onSelectAnnouncement={(item) => setSelectedAnnouncementId(item.id)} />
+        <HeroSection
+          onSelectAnnouncement={(item) => {
+            if (isWeChatBrowser()) {
+              const currentAnn = (
+                new URLSearchParams(window.location.search).get('announcement') || ''
+              ).trim();
+              if (currentAnn !== item.id) {
+                window.location.assign(
+                  `/?announcement=${encodeURIComponent(item.id)}#announcements`
+                );
+                return;
+              }
+            }
+            setSelectedAnnouncementId(item.id);
+          }}
+        />
         <ChurchIntroSection />
         <PastorsSection />
         <WorshipSection />

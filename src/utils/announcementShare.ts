@@ -283,12 +283,6 @@ export async function generateAnnouncementPosterDataUrl(
   ctx.textBaseline = 'middle';
   ctx.fillText(resolvedChurch, cardX + paddingX, cardY + 54);
 
-  ctx.fillStyle = '#78716C';
-  ctx.font = '500 22px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
-  const badgeText = '教会公告';
-  const badgeW = ctx.measureText(badgeText).width;
-  ctx.fillText(badgeText, cardX + cardW - paddingX - badgeW, cardY + 54);
-
   let y = cardY + headerH;
 
   // Hairline under header
@@ -418,8 +412,13 @@ export async function generateAnnouncementPosterDataUrl(
 
   ctx.fillStyle = '#A8A29E';
   ctx.font = '400 18px "IBM Plex Mono", monospace';
-  const hostDisplay = shareUrl.replace(/^https?:\/\//, '').split('?')[0].replace(/\/$/, '');
-  ctx.fillText(hostDisplay, cardX + paddingX, footerY + 150);
+  const hostDisplay = `https://${shareUrl
+    .replace(/^https?:\/\//, '')
+    .split('?')[0]
+    .split('#')[0]
+    .replace(/\/$/, '')}`;
+  const footerTextMaxW = cardW - paddingX * 2 - 152 - 36;
+  ctx.fillText(hostDisplay, cardX + paddingX, footerY + 150, footerTextMaxW);
 
   if (qrImg) {
     const qrSize = 152;
