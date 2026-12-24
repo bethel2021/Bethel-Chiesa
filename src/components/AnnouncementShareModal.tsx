@@ -50,7 +50,11 @@ export function AnnouncementShareModal({
       })
       .catch(() => {
         if (!active) return;
-        setPosterError('海报暂未能生成，请直接点击下方按钮分享。');
+        setPosterError(
+          inWeChat
+            ? '海报暂未能生成，请点击右上角「···」分享。'
+            : '海报暂未能生成，请直接点击下方按钮分享。'
+        );
       })
       .finally(() => {
         if (!active) return;
@@ -60,7 +64,7 @@ export function AnnouncementShareModal({
     return () => {
       active = false;
     };
-  }, [announcement, churchName, shareUrl]);
+  }, [announcement, churchName, inWeChat, shareUrl]);
 
   const handleShareToMoments = async () => {
     setShareHint('');
@@ -149,25 +153,29 @@ export function AnnouncementShareModal({
         )}
       </div>
 
-      {/* Action Button */}
-      <div className="mt-4">
-        <button
-          type="button"
-          onClick={() => void handleShareToMoments()}
-          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[var(--theme-accent)] hover:bg-[var(--theme-accent-hover)] rounded-md transition-colors cursor-pointer"
-        >
-          <Share2 className="w-4 h-4" />
-          <span>分享到微信朋友圈</span>
-        </button>
-      </div>
+      {/* Action Button (hidden in WeChat in-app browser) */}
+      {!inWeChat && (
+        <>
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={() => void handleShareToMoments()}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[var(--theme-accent)] hover:bg-[var(--theme-accent-hover)] rounded-md transition-colors cursor-pointer"
+            >
+              <Share2 className="w-4 h-4" />
+              <span>分享到微信朋友圈</span>
+            </button>
+          </div>
 
-      {shareHint && (
-        <p
-          role="status"
-          className="mt-3 px-3 py-2 rounded-md border border-[var(--theme-border-strong)] bg-[var(--theme-surface)] text-center text-xs text-[var(--theme-ink-body)] leading-relaxed"
-        >
-          {shareHint}
-        </p>
+          {shareHint && (
+            <p
+              role="status"
+              className="mt-3 px-3 py-2 rounded-md border border-[var(--theme-border-strong)] bg-[var(--theme-surface)] text-center text-xs text-[var(--theme-ink-body)] leading-relaxed"
+            >
+              {shareHint}
+            </p>
+          )}
+        </>
       )}
     </ModalDialog>
   );

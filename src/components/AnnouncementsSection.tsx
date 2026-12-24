@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { ArrowUpRight, CalendarClock, MapPin, Share2, UserCheck, X } from 'lucide-react';
 import { usePublicChurchData } from '../context/ChurchDataContext';
 import type { AnnouncementItem } from '../data/churchData';
@@ -29,6 +29,31 @@ export function AnnouncementsSection({
         : null,
     [announcements, effectiveSelectedId]
   );
+
+  const focusedAnnouncementTitle = (
+    shareAnnouncement?.title ||
+    activeAnnouncement?.title ||
+    ''
+  ).trim();
+
+  useEffect(() => {
+    if (!focusedAnnouncementTitle || typeof document === 'undefined') return;
+    const previousTitle = document.title;
+    const ogTitleMeta = document.querySelector('meta[property="og:title"]');
+    const previousOgTitle = ogTitleMeta?.getAttribute('content') ?? null;
+
+    document.title = focusedAnnouncementTitle;
+    if (ogTitleMeta) {
+      ogTitleMeta.setAttribute('content', focusedAnnouncementTitle);
+    }
+
+    return () => {
+      document.title = previousTitle;
+      if (ogTitleMeta && previousOgTitle !== null) {
+        ogTitleMeta.setAttribute('content', previousOgTitle);
+      }
+    };
+  }, [focusedAnnouncementTitle]);
 
   const openAnnouncement = (item: AnnouncementItem) => {
     if (isControlled) {
@@ -181,11 +206,11 @@ export function AnnouncementsSection({
                           e.stopPropagation();
                           setShareAnnouncement(item);
                         }}
-                        aria-label={`分享公告：${item.title}`}
+                        aria-label={`转发分享公告：${item.title}`}
                         className="inline-flex items-center gap-1 min-h-[32px] text-xs font-medium text-[var(--theme-ink-muted)] hover:text-[var(--theme-accent)] whitespace-nowrap cursor-pointer transition-colors"
                       >
                         <Share2 className="w-3.5 h-3.5" />
-                        <span>分享</span>
+                        <span>转发分享</span>
                       </button>
                       <button
                         type="button"
@@ -337,7 +362,7 @@ export function AnnouncementsSection({
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[var(--theme-accent)] bg-[var(--theme-surface)] hover:bg-[var(--theme-surface-alt)] border border-[var(--theme-border)] rounded-md transition-colors whitespace-nowrap cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5" />
-              <span>分享转发</span>
+              <span>转发分享</span>
             </button>
             <button
               type="button"
