@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import { ArrowUpRight, CalendarClock, MapPin, Share2, UserCheck, X } from 'lucide-react';
+import { ArrowUpRight, CalendarClock, MapPin, Share2, UserCheck, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { usePublicChurchData } from '../context/ChurchDataContext';
 import type { AnnouncementItem } from '../data/churchData';
+import { filterSafeImageSrc } from '../utils/urlSafety';
 import { AnnouncementShareModal } from './AnnouncementShareModal';
 import { ModalDialog } from './ModalDialog';
 import { SafeImage } from './SafeImage';
@@ -18,6 +19,8 @@ export function AnnouncementsSection({
   const { churchInfo, announcements, cloudLoading } = usePublicChurchData();
   const [localSelectedId, setLocalSelectedId] = useState<string | null>(null);
   const [shareAnnouncement, setShareAnnouncement] = useState<AnnouncementItem | null>(null);
+  const [zoomedImage, setZoomedImage] = useState<{ src: string; title: string } | null>(null);
+  const [isMagnified, setIsMagnified] = useState(false);
 
   const isControlled = typeof onSelectAnnouncement === 'function';
   const effectiveSelectedId = isControlled ? selectedAnnouncementId : localSelectedId;
@@ -55,7 +58,25 @@ export function AnnouncementsSection({
     };
   }, [focusedAnnouncementTitle]);
 
+  useEffect(() => {
+    if (!zoomedImage) return;
+    const handleEscape = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setZoomedImage(null);
+        setIsMagnified(false);
+      }
+    };
+    window.addEventListener('keydown', handleEscape, true);
+    return () => {
+      window.removeEventListener('keydown', handleEscape, true);
+    };
+  }, [zoomedImage]);
+
   const openAnnouncement = (item: AnnouncementItem) => {
+    setZoomedImage(null);
+    setIsMagnified(false);
     if (isControlled) {
       onSelectAnnouncement(item);
     } else {
@@ -64,11 +85,18 @@ export function AnnouncementsSection({
   };
 
   const closeAnnouncement = () => {
+    setZoomedImage(null);
+    setIsMagnified(false);
     if (isControlled) {
       onSelectAnnouncement(null);
     } else {
       setLocalSelectedId(null);
     }
+  };
+
+  const closeZoomedImage = () => {
+    setZoomedImage(null);
+    setIsMagnified(false);
   };
 
   const handleCardKeyDown = (e: KeyboardEvent<HTMLElement>, item: AnnouncementItem) => {
@@ -265,17 +293,48 @@ export function AnnouncementsSection({
             </button>
           </div>
 
-          {/* Activity Photo */}
-          <div className="mt-5 aspect-[16/9] w-full overflow-hidden rounded-md border border-[var(--theme-border)] bg-[var(--theme-surface)]/45">
-            <SafeImage
-              src={activeAnnouncement.image || ''}
-              alt={activeAnnouncement.title}
-              fallbackLabel={activeAnnouncement.title}
-              priority
-              fitMode="auto-contain-portrait"
-              className="w-full h-full"
-            />
-          </div>
+          {/* Activity Photo (clickable to enlarge) */}
+          {(() => {
+            const safeModalImg = filterSafeImageSrc(activeAnnouncement.image || '', '');
+            if (safeModalImg) {
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMagnified(false);
+                    setZoomedImage({ src: safeModalImg, title: activeAnnouncement.title });
+                  }}
+                  aria-label={`放大查看图片：${activeAnnouncement.title}`}
+                  className="group relative mt-5 block aspect-[16/9] w-full overflow-hidden rounded-md border border-[var(--theme-border)] bg-[var(--theme-surface)]/45 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-accent)]"
+                >
+                  <SafeImage
+                    src={activeAnnouncement.image || ''}
+                    alt={activeAnnouncement.title}
+                    fallbackLabel={activeAnnouncement.title}
+                    priority
+                    fitMode="auto-contain-portrait"
+                    className="w-full h-full transition-transform duration-300 group-hover:scale-[1.015]"
+                  />
+                  <span className="pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-full bg-[#0E1014]/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm transition-colors group-hover:bg-[#0E1014]/80">
+                    <ZoomIn className="w-3.5 h-3.5" />
+                    <span>点击放大</span>
+                  </span>
+                </button>
+              );
+            }
+            return (
+              <div className="mt-5 aspect-[16/9] w-full overflow-hidden rounded-md border border-[var(--theme-border)] bg-[var(--theme-surface)]/45">
+                <SafeImage
+                  src={activeAnnouncement.image || ''}
+                  alt={activeAnnouncement.title}
+                  fallbackLabel={activeAnnouncement.title}
+                  priority
+                  fitMode="auto-contain-portrait"
+                  className="w-full h-full"
+                />
+              </div>
+            );
+          })()}
 
           {/* Detailed Time & Venue Schedule */}
           {(() => {
@@ -382,6 +441,69 @@ export function AnnouncementsSection({
           churchName={churchInfo.name}
           onClose={() => setShareAnnouncement(null)}
         />
+      )}
+
+      {/* Fullscreen Announcement Image Lightbox */}
+      {zoomedImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="announcement-zoom-title"
+          className="fixed inset-0 z-[60] flex flex-col bg-[#0E1014]/95 text-white backdrop-blur-sm"
+          onClick={closeZoomedImage}
+        >
+          <div
+            className="flex items-center justify-between gap-4 px-4 md:px-6 py-3.5 border-b border-white/10 shrink-0"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3
+              id="announcement-zoom-title"
+              className="font-editorial text-base md:text-lg font-semibold text-white truncate min-w-0"
+            >
+              {zoomedImage.title}
+            </h3>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsMagnified((prev) => !prev)}
+                aria-label={isMagnified ? '还原图片尺寸' : '进一步放大图片'}
+                className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                {isMagnified ? <ZoomOut className="w-5 h-5" /> : <ZoomIn className="w-5 h-5" />}
+              </button>
+              <button
+                type="button"
+                onClick={closeZoomedImage}
+                aria-label="关闭大图预览"
+                className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            className={`flex-1 min-h-0 flex ${
+              isMagnified ? 'items-start justify-start overflow-auto p-4' : 'items-center justify-center p-3 md:p-6'
+            }`}
+            onClick={closeZoomedImage}
+          >
+            <img
+              src={zoomedImage.src}
+              alt={zoomedImage.title}
+              referrerPolicy="no-referrer"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsMagnified((prev) => !prev);
+              }}
+              className={
+                isMagnified
+                  ? 'max-w-none w-[160vw] sm:w-[135vw] md:w-auto md:max-h-[140vh] h-auto rounded-sm shadow-2xl cursor-zoom-out m-auto'
+                  : 'max-h-[82vh] max-w-full w-auto h-auto object-contain rounded-sm shadow-2xl cursor-zoom-in'
+              }
+            />
+          </div>
+        </div>
       )}
     </section>
   );
