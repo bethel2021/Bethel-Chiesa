@@ -148,7 +148,7 @@ export function AnnouncementShareModal({
         </div>
         {posterUrl && (
           <p className="mt-2 text-center text-xs text-[var(--theme-ink-subtle)]">
-            长按海报图片即可保存相册或发送给朋友
+            手机端长按海报图片即可保存相册或发送给朋友
           </p>
         )}
       </div>

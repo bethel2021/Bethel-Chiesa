@@ -203,8 +203,14 @@ export async function generateAnnouncementPosterDataUrl(
     throw new Error('当前浏览器暂不支持生成海报图片。');
   }
 
+  const isPortrait = Boolean(
+    coverImg &&
+      coverImg.naturalWidth > 0 &&
+      coverImg.naturalHeight > 0 &&
+      coverImg.naturalWidth / coverImg.naturalHeight < 0.95
+  );
   const headerH = 92;
-  const coverH = coverImg ? 420 : 0;
+  const coverH = coverImg ? (isPortrait ? 580 : 420) : 0;
   const bodyTopPad = coverImg ? 48 : 36;
 
   mCtx.font = '600 44px "Noto Serif SC", "Songti SC", Georgia, serif';
@@ -289,26 +295,40 @@ export async function generateAnnouncementPosterDataUrl(
   ctx.fillStyle = '#E5DFD3';
   ctx.fillRect(cardX + paddingX, y - 1, contentW, 1);
 
-  // Optional cover image (portrait images use contain over soft tint so text isn't cropped)
+  // Optional cover image (portrait images are framed cleanly on a solid neutral backdrop without duplication)
   if (coverImg && coverImg.naturalWidth > 0 && coverImg.naturalHeight > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cardX, y, cardW, coverH);
+    ctx.clip();
+
     ctx.fillStyle = '#EFEAE0';
     ctx.fillRect(cardX, y, cardW, coverH);
     const imgRatio = coverImg.naturalWidth / coverImg.naturalHeight;
     const boxRatio = cardW / coverH;
-    if (imgRatio < 0.95) {
-      // Portrait poster: draw blurred backdrop then full image contained
-      const scale = Math.max(cardW / coverImg.naturalWidth, coverH / coverImg.naturalHeight);
-      const dw = coverImg.naturalWidth * scale;
-      const dh = coverImg.naturalHeight * scale;
-      ctx.save();
-      ctx.globalAlpha = 0.22;
-      ctx.drawImage(coverImg, cardX + (cardW - dw) / 2, y + (coverH - dh) / 2, dw, dh);
-      ctx.restore();
-
-      const cScale = Math.min(cardW / coverImg.naturalWidth, coverH / coverImg.naturalHeight);
+    if (isPortrait) {
+      const innerPadY = 24;
+      const innerPadX = 32;
+      const maxW = cardW - innerPadX * 2;
+      const maxH = coverH - innerPadY * 2;
+      const cScale = Math.min(maxW / coverImg.naturalWidth, maxH / coverImg.naturalHeight);
       const cw = coverImg.naturalWidth * cScale;
       const ch = coverImg.naturalHeight * cScale;
-      ctx.drawImage(coverImg, cardX + (cardW - cw) / 2, y + (coverH - ch) / 2, cw, ch);
+      const cx = cardX + (cardW - cw) / 2;
+      const cy = y + (coverH - ch) / 2;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(28, 25, 23, 0.12)';
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 4;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(cx, cy, cw, ch);
+      ctx.restore();
+
+      ctx.drawImage(coverImg, cx, cy, cw, ch);
+      ctx.strokeStyle = '#DFD8C8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx, cy, cw, ch);
     } else if (imgRatio > boxRatio) {
       const sw = coverImg.naturalHeight * boxRatio;
       const sx = (coverImg.naturalWidth - sw) / 2;
@@ -318,6 +338,8 @@ export async function generateAnnouncementPosterDataUrl(
       const sy = (coverImg.naturalHeight - sh) / 2;
       ctx.drawImage(coverImg, 0, sy, coverImg.naturalWidth, sh, cardX, y, cardW, coverH);
     }
+    ctx.restore();
+
     y += coverH;
     ctx.fillStyle = '#E5DFD3';
     ctx.fillRect(cardX, y, cardW, 1);

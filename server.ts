@@ -8,6 +8,10 @@ import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { requireAdminAccess, resolveAdminAccess } from './functions/api/_auth.ts';
 import {
+  injectAnnouncementMetaIntoHtml,
+  lookupAnnouncementMeta,
+} from './functions/api/_announcementMeta.ts';
+import {
   collectD1MediaKeysFromBundle,
   detectValidImageMime,
   handleCreateVisitorRequest,
@@ -1117,9 +1121,66 @@ async function startServer(): Promise<void> {
       },
       appType: 'spa',
     });
+    app.get('/', async (req: Request, res: Response, next: NextFunction) => {
+      const announcementId =
+        typeof req.query.announcement === 'string' ? req.query.announcement.trim() : '';
+      if (!announcementId) {
+        next();
+        return;
+      }
+      try {
+        const hostHeader = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
+        const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+        const origin = `${proto}://${hostHeader}`;
+        const meta = await lookupAnnouncementMeta(db, announcementId, origin);
+        if (!meta) {
+          next();
+          return;
+        }
+        const indexPath = path.resolve(__dirname, 'index.html');
+        const rawHtml = fs.readFileSync(indexPath, 'utf8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const rewritten = injectAnnouncementMetaIntoHtml(transformed, meta);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.send(rewritten);
+      } catch {
+        next();
+      }
+    });
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
+    app.get('/', async (req: Request, res: Response, next: NextFunction) => {
+      const announcementId =
+        typeof req.query.announcement === 'string' ? req.query.announcement.trim() : '';
+      if (!announcementId) {
+        next();
+        return;
+      }
+      try {
+        const hostHeader = req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`;
+        const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+        const origin = `${proto}://${hostHeader}`;
+        const meta = await lookupAnnouncementMeta(db, announcementId, origin);
+        if (!meta) {
+          next();
+          return;
+        }
+        const indexPath = path.join(distDir, 'index.html');
+        if (!fs.existsSync(indexPath)) {
+          next();
+          return;
+        }
+        const rawHtml = fs.readFileSync(indexPath, 'utf8');
+        const rewritten = injectAnnouncementMetaIntoHtml(rawHtml, meta);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.send(rewritten);
+      } catch {
+        next();
+      }
+    });
     app.use(
       express.static(distDir, {
         index: false,
