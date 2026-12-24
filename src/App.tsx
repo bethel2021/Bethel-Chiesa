@@ -29,9 +29,18 @@ function resolveInitialView(): 'public' | 'admin' {
     : 'public';
 }
 
+function resolveInitialAnnouncementId(): string | null {
+  if (typeof window === 'undefined') return null;
+  if (resolveInitialView() === 'admin') return null;
+  const param = new URLSearchParams(window.location.search).get('announcement');
+  return param && param.trim() ? param.trim() : null;
+}
+
 function BethelChurchApp() {
   const [view, setView] = useState<'public' | 'admin'>(resolveInitialView);
-  const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
+  const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(
+    resolveInitialAnnouncementId
+  );
 
   useEffect(() => {
     document.title =
@@ -41,8 +50,24 @@ function BethelChurchApp() {
   }, [view]);
 
   useEffect(() => {
+    if (view !== 'public' || typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const current = url.searchParams.get('announcement');
+    if (selectedAnnouncementId) {
+      if (current === selectedAnnouncementId) return;
+      url.searchParams.set('announcement', selectedAnnouncementId);
+      url.hash = 'announcements';
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    } else if (current !== null) {
+      url.searchParams.delete('announcement');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, [selectedAnnouncementId, view]);
+
+  useEffect(() => {
     const handlePopState = () => {
       setView(resolveInitialView());
+      setSelectedAnnouncementId(resolveInitialAnnouncementId());
     };
     window.addEventListener('popstate', handlePopState);
     return () => {

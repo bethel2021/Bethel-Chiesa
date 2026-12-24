@@ -1,7 +1,8 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
-import { ArrowUpRight, CalendarClock, MapPin, UserCheck, X } from 'lucide-react';
+import { ArrowUpRight, CalendarClock, MapPin, Share2, UserCheck, X } from 'lucide-react';
 import { usePublicChurchData } from '../context/ChurchDataContext';
 import type { AnnouncementItem } from '../data/churchData';
+import { AnnouncementShareModal } from './AnnouncementShareModal';
 import { ModalDialog } from './ModalDialog';
 import { SafeImage } from './SafeImage';
 
@@ -14,8 +15,9 @@ export function AnnouncementsSection({
   selectedAnnouncementId,
   onSelectAnnouncement,
 }: AnnouncementsSectionProps = {}) {
-  const { announcements, cloudLoading } = usePublicChurchData();
+  const { churchInfo, announcements, cloudLoading } = usePublicChurchData();
   const [localSelectedId, setLocalSelectedId] = useState<string | null>(null);
+  const [shareAnnouncement, setShareAnnouncement] = useState<AnnouncementItem | null>(null);
 
   const isControlled = typeof onSelectAnnouncement === 'function';
   const effectiveSelectedId = isControlled ? selectedAnnouncementId : localSelectedId;
@@ -168,21 +170,35 @@ export function AnnouncementsSection({
                     </p>
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-[var(--theme-surface-alt)] flex items-center justify-between gap-3">
-                    <span className="text-xs text-[var(--theme-ink-subtle)] truncate tabular-nums">
+                  <div className="mt-3 pt-2.5 border-t border-[var(--theme-surface-alt)] flex items-center justify-between gap-2">
+                    <span className="text-xs text-[var(--theme-ink-subtle)] truncate tabular-nums min-w-0">
                       {[item.time, item.location].filter(Boolean).join(' · ')}
                     </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openAnnouncement(item);
-                      }}
-                      className="inline-flex items-center gap-1 min-h-[32px] text-xs font-medium text-[var(--theme-accent)] group-hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <span>查看详情</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShareAnnouncement(item);
+                        }}
+                        aria-label={`分享公告：${item.title}`}
+                        className="inline-flex items-center gap-1 min-h-[32px] text-xs font-medium text-[var(--theme-ink-muted)] hover:text-[var(--theme-accent)] whitespace-nowrap cursor-pointer transition-colors"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>分享</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openAnnouncement(item);
+                        }}
+                        className="inline-flex items-center gap-1 min-h-[32px] text-xs font-medium text-[var(--theme-accent)] group-hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
+                      >
+                        <span>查看详情</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </article>
@@ -192,7 +208,7 @@ export function AnnouncementsSection({
       </div>
 
       {/* Announcement Detail Modal */}
-      {activeAnnouncement && (
+      {activeAnnouncement && !shareAnnouncement && (
         <ModalDialog
           labelledBy="announcement-modal-title"
           maxWidthClass="max-w-2xl"
@@ -314,7 +330,15 @@ export function AnnouncementsSection({
             ))}
           </div>
 
-          <div className="pt-4 border-t border-[var(--theme-border)] flex items-center justify-end">
+          <div className="pt-4 border-t border-[var(--theme-border)] flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setShareAnnouncement(activeAnnouncement)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[var(--theme-accent)] bg-[var(--theme-surface)] hover:bg-[var(--theme-surface-alt)] border border-[var(--theme-border)] rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>分享转发</span>
+            </button>
             <button
               type="button"
               onClick={closeAnnouncement}
@@ -324,6 +348,15 @@ export function AnnouncementsSection({
             </button>
           </div>
         </ModalDialog>
+      )}
+
+      {/* Share Announcement Poster / Link Modal */}
+      {shareAnnouncement && (
+        <AnnouncementShareModal
+          announcement={shareAnnouncement}
+          churchName={churchInfo.name}
+          onClose={() => setShareAnnouncement(null)}
+        />
       )}
     </section>
   );
