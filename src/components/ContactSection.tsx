@@ -230,7 +230,7 @@ export function ContactSection() {
                         maxLength={FIELD_LIMITS.visitorRequest.name}
                         value={form.name}
                         onChange={(e) => setForm({ ...form, name: e.target.value })}
-                        placeholder="例如：张弟兄 / 李女士"
+                        placeholder="例如：张弟兄/李姊妹"
                         className="w-full px-3.5 py-2.5 text-base bg-[var(--theme-card)] border border-[var(--theme-border-input)] rounded-md text-[var(--theme-ink)] placeholder:text-[var(--theme-ink-faint)] focus:outline-none focus:border-[var(--theme-accent)] focus:ring-1 focus:ring-[var(--theme-accent)]"
                       />
                     </div>
@@ -248,7 +248,7 @@ export function ContactSection() {
                         maxLength={FIELD_LIMITS.visitorRequest.contact}
                         value={form.contact}
                         onChange={(e) => setForm({ ...form, contact: e.target.value })}
-                        placeholder="方便同工回访与发送聚会指引"
+                        placeholder="方便同工回访"
                         className="w-full px-3.5 py-2.5 text-base bg-[var(--theme-card)] border border-[var(--theme-border-input)] rounded-md text-[var(--theme-ink)] placeholder:text-[var(--theme-ink-faint)] focus:outline-none focus:border-[var(--theme-accent)] focus:ring-1 focus:ring-[var(--theme-accent)]"
                       />
                     </div>
