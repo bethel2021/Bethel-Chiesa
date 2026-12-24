@@ -444,7 +444,9 @@ async function startServer(): Promise<void> {
   };
 
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    if (!req.path.startsWith('/media/')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
     if (isSuspiciousAutomatedClient(req.get('user-agent'))) {

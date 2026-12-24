@@ -61,7 +61,9 @@ export async function onRequest(context: MiddlewareContext): Promise<Response> {
 
   const response = await context.next();
   const nextHeaders = new Headers(response.headers);
-  nextHeaders.set('x-robots-tag', 'noindex, nofollow');
+  if (!url.pathname.startsWith('/api/media/')) {
+    nextHeaders.set('x-robots-tag', 'noindex, nofollow');
+  }
   nextHeaders.set('x-content-type-options', 'nosniff');
 
   return new Response(response.body, {

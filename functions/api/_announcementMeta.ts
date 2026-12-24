@@ -10,6 +10,7 @@ export interface AnnouncementPageMeta {
   description: string;
   shareUrl: string;
   imageUrl: string;
+  imageMime: string | null;
   isDefaultImage: boolean;
 }
 
@@ -43,28 +44,46 @@ function normalizeOrigin(rawOrigin: string): string {
   return 'https://betelitalia.org';
 }
 
+function detectShareImageMime(urlPath: string): string | null {
+  const clean = urlPath.split('?')[0].split('#')[0].toLowerCase();
+  if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'image/jpeg';
+  if (clean.endsWith('.png')) return 'image/png';
+  if (clean.endsWith('.webp')) return 'image/webp';
+  return null;
+}
+
 function resolveSafeShareImageUrl(
   rawImage: string,
   origin: string
-): { url: string; isDefault: boolean } {
+): { url: string; mime: string | null; isDefault: boolean } {
   const defaultUrl = `${origin}${DEFAULT_SHARE_IMAGE_PATH}`;
   const trimmed = String(rawImage ?? '').trim();
   if (!trimmed) {
-    return { url: defaultUrl, isDefault: true };
+    return { url: defaultUrl, mime: 'image/jpeg', isDefault: true };
   }
+  let candidate: string | null = null;
   // Reject data URIs / protocol-relative / javascript: / http:
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
-    return { url: `${origin}${trimmed}`, isDefault: false };
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === 'https:') {
-      return { url: parsed.toString(), isDefault: false };
+    candidate = `${origin}${trimmed}`;
+  } else {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:') {
+        candidate = parsed.toString();
+      }
+    } catch {
+      candidate = null;
     }
-  } catch {
-    // Invalid URL -> fallback
   }
-  return { url: defaultUrl, isDefault: true };
+  if (!candidate) {
+    return { url: defaultUrl, mime: 'image/jpeg', isDefault: true };
+  }
+  const mime = detectShareImageMime(candidate);
+  // WeChat Moments link cards frequently drop WebP thumbnails; fall back to the proven church JPEG logo
+  if (mime === 'image/webp') {
+    return { url: defaultUrl, mime: 'image/jpeg', isDefault: true };
+  }
+  return { url: candidate, mime, isDefault: false };
 }
 
 function truncateText(text: string, maxLen: number): string {
@@ -129,6 +148,7 @@ export async function lookupAnnouncementMeta(
     description,
     shareUrl,
     imageUrl: resolvedImage.url,
+    imageMime: resolvedImage.mime,
     isDefaultImage: resolvedImage.isDefault,
   };
 }
@@ -196,7 +216,14 @@ export function injectAnnouncementMetaIntoHtml(
   );
 
   if (!meta.isDefaultImage) {
-    out = out.replace(/\s*<meta\s+property="og:image:type"\s+content="[^"]*"\s*\/?>/i, '');
+    if (meta.imageMime) {
+      out = out.replace(
+        /<meta\s+property="og:image:type"\s+content="[^"]*"\s*\/?>/i,
+        () => `<meta property="og:image:type" content="${escapeHtmlAttr(meta.imageMime!)}" />`
+      );
+    } else {
+      out = out.replace(/\s*<meta\s+property="og:image:type"\s+content="[^"]*"\s*\/?>/i, '');
+    }
     out = out.replace(/\s*<meta\s+property="og:image:width"\s+content="[^"]*"\s*\/?>/i, '');
     out = out.replace(/\s*<meta\s+property="og:image:height"\s+content="[^"]*"\s*\/?>/i, '');
     out = out.replace(

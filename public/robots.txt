@@ -1,4 +1,5 @@
 User-agent: *
+Allow: /api/media/
 Disallow: /api/
 Disallow: /admin
 
